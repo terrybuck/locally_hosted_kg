@@ -1,10 +1,10 @@
 ---
 name: knowledge-graph-cli
-description: Use the self-updating `kg` CLI to read, search, audit, and update the local `repo_graphs` Knowledge Graph (knowledge base of project phases, actions, blockers, architectural decisions/ADRs, constraints, artifacts, and empirical findings). Use whenever the user asks about project plans, roadmap, next tasks, ready frontier, decisions, history, recording completed work/findings, or initializing/backing up a workspace knowledge graph.
+description: Use the self-updating `kg` CLI to read, search, audit, bootstrap/ingest, and update the local `locally_hosted_kg` Knowledge Graph (knowledge base of project phases, actions, blockers, architectural decisions/ADRs, constraints, artifacts, and empirical findings). Use whenever the user asks about project plans, roadmap, next tasks, ready frontier, decisions, history, recording completed work/findings, initializing/backing up a workspace knowledge graph, or ingesting a repository/folder into a new KG.
 ---
 # Knowledge Graph CLI (`kg`)
 
-Use the self-updating `kg` CLI (from `terrybuck/locally_hosted_kg`) to inspect and update the Knowledge Graph over HTTP (`KG_URL`, default `http://127.0.0.1:8787`). It talks to the running `kg-mcp` server, preserves all deterministic guardrails and `events.jsonl` durability, auto-updates itself from `/cli/kg.mjs`, and backs up each project's graph into that repo or local folder's `.kg/` directory.
+Use the self-updating `kg` CLI (from `terrybuck/locally_hosted_kg`) to inspect, bootstrap, and update the Knowledge Graph over HTTP (`KG_URL`, default `http://127.0.0.1:8787`). It talks to the running `kg-mcp` server, preserves all deterministic guardrails and `events.jsonl` durability, auto-updates itself from `/cli/kg.mjs`, and backs up each project's graph into that repo or local folder's `.kg/` directory.
 
 ## 1. Preflight & Setup
 
@@ -23,18 +23,18 @@ kg health
 ```
 
 - **If `kg` is not installed yet:**
-  - **Windows (1-shot tray + CLI + global skill):**
+  - **Windows (1-shot tray + CLI + global skill — requires Docker Desktop, Node.js 22+, and `gh auth login`):**
     `gh api repos/terrybuck/locally_hosted_kg/contents/scripts/windows/bootstrap.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex`
-  - **Windows (from local `repo_graphs` checkout, e.g. `%LOCALAPPDATA%\repo_graphs\repo`):**
+  - **Windows (from local checkout, e.g. `%LOCALAPPDATA%\repo_graphs\repo`):**
     `powershell -ExecutionPolicy Bypass -File scripts\windows\install-kg-cli.ps1`
-  - **Linux / macOS / WSL (from local `repo_graphs` checkout):**
-    `bash scripts/install-kg.sh`
+  - **Linux / macOS / WSL (from local `locally_hosted_kg` checkout):**
+    `bash scripts/install-kg.sh --wait 180`
   - **Direct from a running local KG server:**
     `mkdir -p ~/.local/bin && curl -fsSL "${KG_URL:-http://127.0.0.1:8787}/cli/kg.mjs" -o ~/.local/bin/kg && chmod +x ~/.local/bin/kg`
 - **If `kg health` exits with code `3` (`SERVER_UNREACHABLE`):**
   - The local KG service (`http://127.0.0.1:8787`) is not running or reachable from this environment (e.g., Docker/Windows KG tray is stopped, or you are inside a cloud VM without network access to the user's localhost).
   - Check whether `KG_URL` should be set, or start the Windows KG tray / `docker compose up -d` if Docker is available locally.
-  - For read-only offline context, inspect `.kg/snapshot.json` / `.kg/events.jsonl` in the project folder (or `graphs/<project>/snapshot.json` in `repo_graphs`), and let the user know writes require the live KG service.
+  - For read-only offline context, inspect `.kg/snapshot.json` / `.kg/events.jsonl` in the project folder, and let the user know writes require the live KG service.
 
 ## 2. Per-Repo & Local Folder `.kg/` Backups
 
@@ -42,9 +42,9 @@ Each project repository or local non-git folder owns its own `.kg/` directory (`
 
 ```bash
 kg init [graph_name] [--dir P] [--backup-dir D]  # create .kg/config.json, register & sync initial backup
-kg sync [--dir P] [--force]                      # reconcile local .kg/events.jsonl <-> KG server (run after git pull/checkout)
+kg sync [--dir P]                                # reconcile local .kg/events.jsonl <-> KG server (run after git pull/checkout)
 kg backup [--dir P]                              # export server -> local .kg/events.jsonl & snapshot.json
-kg restore [--dir P] [--force]                   # replay local .kg/events.jsonl -> FalkorDB
+kg restore [--dir P]                             # safe fast-forward replay of local .kg/events.jsonl -> FalkorDB
 kg watch [--once] [--interval ms]                # mirror server mutations (MCP + CLI) into registered .kg/ folders
 kg workspaces [--prune]                          # list registered local .kg/ workspaces on this host
 ```
@@ -110,17 +110,17 @@ echo '{"id":"act:example","title":"Title","kind":"slice","acceptance_criteria":[
 # Partial metadata edit / edges / supersession
 kg update-action <id> -p p1 -r "Raise priority"
 kg link <src> <PART_OF|DEPENDS_ON|GOVERNED_BY|TOUCHES|IMPLEMENTS|DISCOVERED_IN> <dst> -r "Link dependency"
-kg supersede-action <new_id> <old_id> -r "Replaced scope"
+kg supersede-action --new-action-id <new_id> --old-action-id <old_id> -r "Replaced scope"
 
 # Architectural Decisions (created as status='proposed' for human approval)
 kg propose-decision dec:example -t "Decision title" --why "Detailed rationale" -r "Propose ADR"
-kg propose-supersede <new_dec_id> <old_dec_id> -r "Propose replacement ADR"
+kg propose-supersede --new-decision-id <new_dec_id> --old-decision-id <old_dec_id> -r "Propose replacement ADR"
 
-# Findings, Artifacts, Gates, and Snapshots
-kg finding fnd:example <target_id> -k risk -s high -t "Finding title" -d "Details" -r "Recorded finding"
+# Findings, Artifacts, Gates, and Snapshots (use --summary="..." with `=` to avoid colliding with the global --summary output flag)
+kg finding fnd:example <target_id> -k risk -t "Finding title" --summary="Details" --blocking -r "Recorded finding"
 kg resolve-finding <finding_id> --resolution "How it was resolved" -r "Verified fix"
 kg upsert-artifact art:example --path path/to/file -k file -r "Track artifact"
-kg set-gate <artifact_id> <pass|fail|unknown> --summary "Gate output" -r "Updated gate"
+kg set-gate <artifact_id> <pass|fail|unknown> --summary="Gate output" -r "Updated gate"
 kg snapshot
 ```
 
@@ -143,3 +143,24 @@ kg snapshot
   3. **Evidence required** to transition an `Action` to `done`.
   4. **Human-gated ADRs** — agents can only propose decisions/supersessions; never attempt to self-approve them.
 - **Exit codes:** `0` = success, `1` = guardrail / server / sync conflict error, `2` = CLI usage/validation error, `3` = server unreachable.
+
+## 8. Bootstrapping & Ingesting a New Project
+
+When asked to ingest an existing repository or local folder into a new Knowledge Graph:
+
+1. **Preflight & initialize:** Run `kg health` and `kg init <graph_name>` inside the target project folder (check `kg graphs` first so you don't collide with an existing graph).
+2. **Survey actual sources first:** Read the repo's `README`, roadmap/planning docs, ADRs, issue exports, CI/build config, and top-level packages/directories. Cite real paths, issues, and PRs—never invent completed work or evidence.
+3. **Follow clean ID conventions:**
+   - `phase:<slug>` (`order: 0, 1, 2...`, status `completed | active | planned`)
+   - `con:<slug>` (hard/soft engineering or product constraints)
+   - `dec:<slug>` (ADRs—created as `proposed` for human review)
+   - `act:ws-<slug>` (`kind: "workstream"` containers) and `act:<slug>` (`slice | spike | bug | tech_debt | gate_fix | docs` leaf tasks)
+   - `art:<path-or-slug>` (key packages, docs, configs, quality gates)
+   - `fnd:<slug>` (empirical benchmarks, risks, open questions, root causes)
+4. **Seed `Phase` and `Constraint` nodes (optional, for structured roadmaps):** `upsert_phase` and `upsert_constraint` are event-log ops validated by `GraphEventSchema`. On a brand-new empty graph (`seq: 0`), write gap-free `seq: 1..K` JSONL lines into `.kg/events.jsonl` (using actor `cli:seed-<graph>`, **never** including `approve_decision` events) and run `kg restore && kg backup`:
+   ```jsonl
+   {"seq":1,"ts":"2026-01-01T00:00:01.000Z","graph":"my_project","actor":"cli:seed-my_project","op":"upsert_phase","rationale":"Seed Phase 1","payload":{"id":"phase:mvp","name":"Phase 1 — MVP","order":1,"status":"active","exit_criteria":["Core user flow shipped"]}}
+   {"seq":2,"ts":"2026-01-01T00:00:02.000Z","graph":"my_project","actor":"cli:seed-my_project","op":"upsert_constraint","rationale":"Seed constraint","payload":{"id":"con:local-only","title":"Localhost only","rule":"Bind all services strictly to 127.0.0.1.","severity":"hard","status":"active"}}
+   ```
+5. **Populate nodes & edges in batches:** Use `kg batch --stdin` (or `kg upsert-action --stdin`, `kg upsert-artifact`, `kg propose-decision`, `kg finding`, `kg link`) to create workstreams, leaf actions (with `phase_id`, `parent_id`, `priority`, `acceptance_criteria`, and `evidence` for already-`done` items), key artifacts, proposed ADRs, findings, and typed edges (`DEPENDS_ON`, `TOUCHES`, `GOVERNED_BY`, `IMPLEMENTS`). Use `--dry-run` first if unsure of payload shape.
+6. **Audit & hand off to the human:** Run `kg audit --summary` and `kg brief --summary`, fix any orphan actions or missing links, confirm `.kg/events.jsonl` and `.kg/snapshot.json` are updated, and present any proposed `Decision` IDs so the human can approve them via `npm run approve -- <graph> <dec:id> --note "..."`.
