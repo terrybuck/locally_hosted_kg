@@ -1,0 +1,49 @@
+{
+  "name": "repo-graphs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/core packages/mcp-server packages/cli packages/kg-cli && node scripts/bundle-kg-cli.mjs",
+    "test": "vitest run",
+    "test:unit": "vitest run --exclude '**/*.integration.test.ts'",
+    "test:integration": "vitest run '**/*.integration.test.ts'",
+    "lint": "eslint . --max-warnings 0",
+    "coverage": "vitest run --coverage",
+    "crap": "npm run coverage && node scripts/crap.mjs",
+    "mutation": "stryker run",
+    "duplication": "jscpd packages --threshold 2 --ignore '**/dist/**' --gitignore",
+    "invariants": "node scripts/check-invariants.mjs",
+    "gates": "npm run lint && npm run duplication && npm run invariants && npm run crap && npm run mutation",
+    "start:mcp": "node packages/mcp-server/dist/index.js",
+    "kg": "node packages/kg-cli/dist/kg.mjs",
+    "sync:artifacts": "node packages/cli/dist/index.js sync-artifacts",
+    "replay": "node packages/cli/dist/index.js replay",
+    "restore": "node packages/cli/dist/index.js restore",
+    "clear": "node packages/cli/dist/index.js clear",
+    "snapshot": "node packages/cli/dist/index.js snapshot",
+    "approve": "node packages/cli/dist/index.js approve",
+    "audit": "node packages/cli/dist/index.js audit",
+    "export": "node packages/cli/dist/index.js export",
+    "history": "node packages/cli/dist/index.js history",
+    "decision-history": "node packages/cli/dist/index.js decision-history",
+    "changelog": "node packages/cli/dist/index.js changelog"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "^22.10.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "crap4js": "^1.0.1-beta.8",
+    "eslint": "^10.16.0",
+    "jscpd": "^4.3.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^2.1.8"
+  }
+}

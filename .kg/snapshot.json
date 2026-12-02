@@ -1,0 +1,1233 @@
+{
+  "graph": "repo_graphs",
+  "last_seq": 76,
+  "generated_at": "2026-12-01T20:37:40.871Z",
+  "counts": {
+    "nodes": 37,
+    "edges": 50
+  },
+  "nodes": [
+    {
+      "id": "act:core-kg-mcp",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "FalkorDB and kg-mcp run via docker compose with 127.0.0.1-only port bindings",
+          "All mutations append to events.jsonl with fsync before Cypher apply",
+          "Replay rebuilds FalkorDB identically from events.jsonl"
+        ],
+        "completed_at": "2026-12-01T20:37:40.049Z",
+        "created_at": "2026-12-01T20:37:40.049Z",
+        "created_by": "agent:antigravity",
+        "description": "Initial containerized FalkorDB + Streamable HTTP MCP server, append-only fsync event log, deterministic guardrails, and initial project graph.",
+        "evidence": "Core foundation: packages/core, packages/mcp-server, packages/cli, docker-compose.yml",
+        "id": "act:core-kg-mcp",
+        "kind": "workstream",
+        "origin": "seed",
+        "priority": "p0",
+        "status": "done",
+        "title": "Core containerized FalkorDB KG, event-sourced GraphStore, and Streamable HTTP MCP server",
+        "updated_at": "2026-12-01T20:37:40.049Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.049Z"
+      }
+    },
+    {
+      "id": "act:docs-agent-instructions",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "PR #5 updated for .kg/ workflow if needed and merged to main"
+        ],
+        "created_at": "2026-12-01T20:37:40.207Z",
+        "created_by": "agent:antigravity",
+        "description": "Repository-level AI agent instruction files documenting kg CLI usage, guardrails, and quality gates (open PR #5 on branch docs/agent-instructions-kg-cli).",
+        "evidence": "",
+        "id": "act:docs-agent-instructions",
+        "kind": "docs",
+        "origin": "github",
+        "priority": "p2",
+        "status": "in_progress",
+        "title": "Add AGENTS.md and .github/copilot-instructions.md for kg CLI",
+        "updated_at": "2026-12-01T20:37:40.207Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.207Z"
+      }
+    },
+    {
+      "id": "act:history-queries",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "get_node_history, get_decision_history, get_change_log exposed via core, CLI, and MCP",
+          "export_view supports 'history' view"
+        ],
+        "completed_at": "2026-12-01T20:37:40.068Z",
+        "created_at": "2026-12-01T20:37:40.068Z",
+        "created_by": "agent:antigravity",
+        "description": "Added deterministic history queries (get_node_history, get_decision_history, get_change_log) and history view export.",
+        "evidence": "PR #1 (f25dd5d): merged to main",
+        "id": "act:history-queries",
+        "kind": "slice",
+        "origin": "seed",
+        "priority": "p1",
+        "status": "done",
+        "title": "Node, decision, and implementation change history queries + export_view('history')",
+        "updated_at": "2026-12-01T20:37:40.068Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.068Z"
+      }
+    },
+    {
+      "id": "act:impl-automated-backups",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Approved dec:automated-backups decision implemented or formally closed as not needed",
+          "README.md updated and all deterministic CI quality gates pass"
+        ],
+        "created_at": "2026-12-01T20:37:40.190Z",
+        "created_by": "agent:antigravity",
+        "description": "Implement the human-approved remote Git backup design from dec:automated-backups (or close/supersede if manual repo PR commits of .kg/ are chosen as sufficient).",
+        "evidence": "",
+        "id": "act:impl-automated-backups",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p2",
+        "status": "open",
+        "title": "Implement approved remote Git backup strategy (if selected in dec:automated-backups)",
+        "updated_at": "2026-12-01T20:37:40.190Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.190Z"
+      }
+    },
+    {
+      "id": "act:per-repo-kg-sync",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "PR #6 review findings addressed (rollback on failed replay, FalkorDB sync before backup, HTTP 403/413/400 status codes, semantic sync, bidirectional init, dynamic write-tool detection)",
+          "Host-side watcher (kg watch + Windows tray auto-sync) mirrors MCP writes to registered .kg/ folders",
+          "Empty restores rejected; force-restore, new approvals, and graph clear gated to human host admin CLI",
+          "PR #6 merged with all CI gates green"
+        ],
+        "created_at": "2026-12-01T20:37:40.154Z",
+        "created_by": "agent:antigravity",
+        "description": "PR #6 on feat/repo-local-kg-backup: per-repo/local-folder .kg/ auto-backup on CLI writes, host workspace registry + kg watch + Windows tray /health poller for MCP writes, rollback-safe restoreGraphFromLog, HTTP guardrails blocking force-restore/new approvals/empty restores, and human-only host CLI npm run restore & npm run clear.",
+        "evidence": "",
+        "id": "act:per-repo-kg-sync",
+        "kind": "slice",
+        "origin": "github",
+        "priority": "p0",
+        "status": "in_progress",
+        "title": "Per-repo .kg/ backup/restore/sync, MCP host watcher, and human-only restore/clear guardrails (PR #6)",
+        "updated_at": "2026-12-01T20:37:40.154Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.154Z"
+      }
+    },
+    {
+      "id": "act:quality-gates",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "npm run gates runs lint, duplication, invariants, crap, and mutation checks",
+          ".github/workflows/gates.yml enforces gates on PRs and main pushes"
+        ],
+        "completed_at": "2026-12-01T20:37:40.086Z",
+        "created_at": "2026-12-01T20:37:40.086Z",
+        "created_by": "agent:antigravity",
+        "description": "Enforced ESLint, jscpd duplication, static/graph invariants, V8 coverage, CRAP <= 6, and Stryker mutation testing locally and in GitHub Actions.",
+        "evidence": "PR #3 (8bfd7f0): merged to main with green CI gates",
+        "id": "act:quality-gates",
+        "kind": "slice",
+        "origin": "seed",
+        "priority": "p0",
+        "status": "done",
+        "title": "Deterministic quality gates (ESLint, duplication, invariants, coverage, CRAP, Stryker, CI)",
+        "updated_at": "2026-12-01T20:37:40.086Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.086Z"
+      }
+    },
+    {
+      "id": "act:self-updating-kg-cli",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "packages/kg-cli bundles to packages/kg-cli/dist/kg.mjs",
+          "kg-mcp serves /cli/version and /cli/kg.mjs",
+          "All quality gates pass including Stryker mutation testing"
+        ],
+        "completed_at": "2026-12-01T20:37:40.119Z",
+        "created_at": "2026-12-01T20:37:40.119Z",
+        "created_by": "agent:antigravity",
+        "description": "Zero-dependency bundled kg CLI with TTY-aware compact JSON, dynamic MCP tool/schema discovery, batching, and atomic SHA-256 self-update from /cli/kg.mjs.",
+        "evidence": "PR #4 (5b72fd5): merged to main",
+        "id": "act:self-updating-kg-cli",
+        "kind": "slice",
+        "origin": "seed",
+        "priority": "p0",
+        "status": "done",
+        "title": "Self-updating AI-optimized kg CLI and server /cli/* bundle endpoints",
+        "updated_at": "2026-12-01T20:37:40.119Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.119Z"
+      }
+    },
+    {
+      "id": "act:spike-automated-backups",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Compare manual PR commits vs. background backup-branch push vs. OS scheduler for .kg/ folders",
+          "Define safe git isolation (staging only .kg/ files, offline/rebase handling, credential boundaries)",
+          "Finalize recommendation in dec:automated-backups for human approval"
+        ],
+        "created_at": "2026-12-01T20:37:40.172Z",
+        "created_by": "agent:antigravity",
+        "description": "Now that PR #6 automatically mirrors both CLI and MCP writes into local .kg/ directories, evaluate whether automated remote Git commits/pushes are still needed beyond normal repo PR commits (especially for long-running sessions or non-git local folders). Compare tray timer pushing to a dedicated backup branch vs. OS scheduler vs. relying on normal git commits. Record findings and finalize dec:automated-backups for human approval.",
+        "evidence": "",
+        "id": "act:spike-automated-backups",
+        "kind": "spike",
+        "origin": "user",
+        "priority": "p2",
+        "status": "open",
+        "title": "Spike: Evaluate optional automated remote Git backup for .kg/ folders (manual PR commits vs. backup branch timer vs. OS scheduler)",
+        "updated_at": "2026-12-01T20:37:40.172Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.172Z"
+      }
+    },
+    {
+      "id": "act:windows-tray-bootstrap",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "scripts/windows/kg-tray.ps1 monitors health and controls docker compose",
+          "scripts/windows/bootstrap.ps1 installs or safely updates managed copy + shortcuts"
+        ],
+        "completed_at": "2026-12-01T20:37:40.103Z",
+        "created_at": "2026-12-01T20:37:40.103Z",
+        "created_by": "agent:antigravity",
+        "description": "Lightweight WinForms tray icon with non-blocking health polling, Docker compose actions, Windows Startup toggle, and 1-shot gh bootstrap.",
+        "evidence": "Commits 1c99d5c, 932ea07, 5401b97 on main",
+        "id": "act:windows-tray-bootstrap",
+        "kind": "slice",
+        "origin": "seed",
+        "priority": "p1",
+        "status": "done",
+        "title": "Windows system tray controller, auto-start shortcuts, and 1-shot gh bootstrap installer",
+        "updated_at": "2026-12-01T20:37:40.103Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.103Z"
+      }
+    },
+    {
+      "id": "act:ws-automated-backups",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "PR #6 (per-repo .kg/ backup/restore/sync, MCP host watcher, human-only restore/clear guardrails) merged",
+          "repo_graphs dogfoods .kg/ for its own KG (PR #7)",
+          "dec:automated-backups evaluated and decided by human"
+        ],
+        "created_at": "2026-12-01T20:37:40.136Z",
+        "created_by": "agent:antigravity",
+        "description": "Deliver reliable per-repo/local-folder .kg/ auto-backups across both CLI and MCP writes (PR #6), migrate repo_graphs's own KG into .kg/ (PR #7), and evaluate optional automated remote Git sync via dec:automated-backups.",
+        "evidence": "",
+        "id": "act:ws-automated-backups",
+        "kind": "workstream",
+        "origin": "user",
+        "priority": "p1",
+        "status": "open",
+        "title": "Automated KG backups (per-repo .kg/ sync + optional remote Git push)",
+        "updated_at": "2026-12-01T20:37:40.136Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:40.136Z"
+      }
+    },
+    {
+      "id": "art:docker-compose.yml",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:40.004Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:docker-compose.yml",
+        "kind": "file",
+        "path": "docker-compose.yml",
+        "status": "active",
+        "summary": "Localhost-only FalkorDB + kg-mcp container stack with configurable KG_GRAPHS_DIR bind mount",
+        "updated_at": "2026-12-01T20:37:40.004Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/cli",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.932Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:packages/cli",
+        "kind": "package",
+        "path": "packages/cli",
+        "status": "active",
+        "summary": "Human-only host admin CLI (seed, sync-artifacts, replay, restore, clear, snapshot, approve, audit, export, history)",
+        "updated_at": "2026-12-01T20:37:39.932Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/core",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.903Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:packages/core",
+        "kind": "package",
+        "path": "packages/core",
+        "status": "active",
+        "summary": "Event-sourced GraphStore, Zod schemas, deterministic guardrails, restore/clear, queries, audit, and history",
+        "updated_at": "2026-12-01T20:37:39.903Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/core/src/events.ts",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.960Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:packages/core/src/events.ts",
+        "kind": "file",
+        "path": "packages/core/src/events.ts",
+        "status": "active",
+        "summary": "EventLogStore: cross-process file lock, fsync appendEvent, replaceEvents, clearGraphFiles, and atomic writeSnapshot",
+        "updated_at": "2026-12-01T20:37:39.960Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/kg-cli",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.946Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:packages/kg-cli",
+        "kind": "package",
+        "path": "packages/kg-cli",
+        "status": "active",
+        "summary": "Zero-dependency self-updating AI-optimized kg CLI with .kg/ workspace sync and host watcher",
+        "updated_at": "2026-12-01T20:37:39.946Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/mcp-server",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.919Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:packages/mcp-server",
+        "kind": "package",
+        "path": "packages/mcp-server",
+        "status": "active",
+        "summary": "Stateless Streamable HTTP MCP server (/mcp, /health, /cli/*, /graphs/:graph/backup|restore)",
+        "updated_at": "2026-12-01T20:37:39.919Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/mcp-server/src/index.ts",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.974Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:packages/mcp-server/src/index.ts",
+        "kind": "file",
+        "path": "packages/mcp-server/src/index.ts",
+        "status": "active",
+        "summary": "HTTP server entrypoint, startup sync, MCP/CLI endpoints, and guarded /graphs/:graph/backup|restore routes",
+        "updated_at": "2026-12-01T20:37:39.974Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:README.md",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:40.033Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "unknown",
+        "id": "art:README.md",
+        "kind": "doc",
+        "path": "README.md",
+        "status": "active",
+        "summary": "Project setup, kg CLI usage, .kg/ backup & watcher workflow, human-only admin commands, and quality gates",
+        "updated_at": "2026-12-01T20:37:40.033Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:scripts/check-invariants.mjs",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:40.019Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:scripts/check-invariants.mjs",
+        "kind": "gate",
+        "path": "scripts/check-invariants.mjs",
+        "status": "active",
+        "summary": "Static and graph invariants gate (circular imports, 127.0.0.1 ports, roQuery, graphs/* & .kg/ integrity)",
+        "updated_at": "2026-12-01T20:37:40.019Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:scripts/windows/kg-tray.ps1",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.989Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "unknown",
+        "id": "art:scripts/windows/kg-tray.ps1",
+        "kind": "file",
+        "path": "scripts/windows/kg-tray.ps1",
+        "status": "active",
+        "summary": "Windows WinForms system tray controller with health polling, Docker compose actions, and automatic .kg/ watcher trigger",
+        "updated_at": "2026-12-01T20:37:39.989Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "con:deterministic-quality-gates",
+      "label": "Constraint",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.783Z",
+        "created_by": "agent:antigravity",
+        "id": "con:deterministic-quality-gates",
+        "rule": "ESLint (--max-warnings 0, complexity <= 12), jscpd duplication <= 2%, static/graph invariants, V8 coverage (90/85/90/90), CRAP <= 6, and Stryker mutation score >= 80% must pass.",
+        "severity": "hard",
+        "source_ref": ".github/workflows/gates.yml",
+        "status": "active",
+        "title": "All PRs must pass deterministic quality gates",
+        "updated_at": "2026-12-01T20:37:39.783Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "con:event-log-source-of-truth",
+      "label": "Constraint",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.729Z",
+        "created_by": "agent:antigravity",
+        "id": "con:event-log-source-of-truth",
+        "rule": "Every mutation MUST be validated, serialized via cross-process file lock, and appended with fsync to events.jsonl before applying Cypher. FalkorDB state is always disposable and deterministically rebuildable via replay.",
+        "severity": "hard",
+        "source_ref": "packages/core/src/store.ts",
+        "status": "active",
+        "title": "Append-only fsync event log is the sole source of truth",
+        "updated_at": "2026-12-01T20:37:39.729Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "con:human-gated-decisions",
+      "label": "Constraint",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.768Z",
+        "created_by": "agent:antigravity",
+        "id": "con:human-gated-decisions",
+        "rule": "Coding agents may only create Decisions with status='proposed' and propose supersessions. Promoting a Decision to accepted/rejected/deferred (or restoring logs containing new approve_decision events / force-overwrites) requires the human-only host CLI.",
+        "severity": "hard",
+        "source_ref": "packages/mcp-server/src/write-tools.ts",
+        "status": "active",
+        "title": "Architectural Decisions (ADRs) require human approval",
+        "updated_at": "2026-12-01T20:37:39.768Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "con:localhost-only-binding",
+      "label": "Constraint",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.712Z",
+        "created_by": "agent:antigravity",
+        "id": "con:localhost-only-binding",
+        "rule": "Every published port in docker-compose.yml (FalkorDB 6379, Browser UI 3000, MCP server 8787) MUST bind strictly to 127.0.0.1; never expose KG services on external interfaces.",
+        "severity": "hard",
+        "source_ref": "docker-compose.yml",
+        "status": "active",
+        "title": "Bind all published container ports strictly to 127.0.0.1",
+        "updated_at": "2026-12-01T20:37:39.712Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "con:no-hard-deletes",
+      "label": "Constraint",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.744Z",
+        "created_by": "agent:antigravity",
+        "id": "con:no-hard-deletes",
+        "rule": "Graph nodes are never hard-deleted via MCP/HTTP; empty restores are rejected even with --force. Intentionally clearing a graph requires the separate human-only host CLI (npm run clear -- <graph> --confirm <graph>).",
+        "severity": "hard",
+        "source_ref": "packages/core/src/guardrails.ts",
+        "status": "active",
+        "title": "No hard deletes on graph nodes (human-only clear command)",
+        "updated_at": "2026-12-01T20:37:39.744Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "con:readonly-cypher-enforced",
+      "label": "Constraint",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.798Z",
+        "created_by": "agent:antigravity",
+        "id": "con:readonly-cypher-enforced",
+        "rule": "cypherRead MUST invoke assertReadOnlyCypher and execute via store.queryRows(..., readOnly=true) -> roQuery; enforced statically by scripts/check-invariants.mjs.",
+        "severity": "hard",
+        "source_ref": "scripts/check-invariants.mjs",
+        "status": "active",
+        "title": "cypher_read must enforce read-only execution",
+        "updated_at": "2026-12-01T20:37:39.798Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "dec:automated-backups",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Option A — Rely on normal repo PR/git commits of .kg/ (no background git push daemon)",
+          "Option B — Tray app / kg watch optional background timer pushing .kg/ changes to a dedicated backup branch on an interval",
+          "Option C — OS-native scheduler (Task Scheduler / systemd timer / cron) running a scoped backup script for .kg/ folders"
+        ],
+        "created_at": "2026-12-01T20:37:39.888Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:automated-backups",
+        "rationale": "PR #6 solves local durability and automatic per-write .kg/ syncing across both kg CLI and direct MCP writes via the host watcher / Windows tray. However, pushing updated .kg/ files to remote GitHub repositories still happens when developers commit/push normal branches. Evaluate whether an optional background remote Git sync (e.g., periodic commit/push to a dedicated backup branch or OS scheduler) is warranted for uncommitted local work or plain non-git folders, without touching unrelated dirty code edits or exposing credentials to containers.",
+        "source_ref": "README.md",
+        "status": "proposed",
+        "title": "Optional automated remote Git backup strategy for .kg/ directories",
+        "updated_at": "2026-12-01T20:37:39.888Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:39.888Z"
+      }
+    },
+    {
+      "id": "dec:falkordb-event-sourced-store",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Neo4j (heavier memory footprint for local dev machines)",
+          "SQLite-only without OpenCypher",
+          "FalkorDB volume persistence without an append-only event log"
+        ],
+        "created_at": "2026-12-01T20:37:39.814Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:falkordb-event-sourced-store",
+        "rationale": "FalkorDB provides OpenCypher queries (~150 MB RAM) and a built-in Browser UI, while events.jsonl provides git-friendly durability, full auditability, and deterministic rebuild via replay.",
+        "source_ref": "README.md",
+        "status": "accepted",
+        "title": "Use FalkorDB backed by an append-only fsync JSONL event log and canonical snapshot",
+        "updated_at": "2026-12-01T20:37:39.814Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:39.814Z"
+      }
+    },
+    {
+      "id": "dec:per-repo-dot-kg-backups",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Centralize all consumer project graphs inside repo_graphs/graphs/",
+          "Mount host workspace root directly inside the kg-mcp Docker container"
+        ],
+        "created_at": "2026-12-01T20:37:39.873Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:per-repo-dot-kg-backups",
+        "rationale": "Each project repository (including repo_graphs itself) or plain local folder owns its own .kg/ (config.json, events.jsonl, snapshot.json) versioned alongside its PRs. CLI writes auto-backup immediately; a host-side watcher (kg watch + Windows tray /health poller) mirrors direct MCP writes into registered .kg/ folders while keeping kg-mcp isolated in Docker. HTTP /restore permits safe fast-forward restores only; force-restores, new approve_decision events, and graph clears require the human-only host admin CLI.",
+        "source_ref": "PR #6 (feat/repo-local-kg-backup)",
+        "status": "accepted",
+        "title": "Store each project's canonical KG backup in its own repo/folder .kg/ directory with host-side MCP/CLI auto-sync",
+        "updated_at": "2026-12-01T20:37:39.873Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:39.873Z"
+      }
+    },
+    {
+      "id": "dec:self-updating-kg-cli",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "MCP-only integration",
+          "Manually installed global npm package"
+        ],
+        "created_at": "2026-12-01T20:37:39.846Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:self-updating-kg-cli",
+        "rationale": "Agents with shell access can invoke kg without loading 25+ MCP schemas into every prompt; dynamic schema discovery (/mcp tools/list) and SHA-256 atomic self-updates (/cli/version + /cli/kg.mjs) prevent client drift while preserving all server guardrails.",
+        "source_ref": "packages/kg-cli/src/updater.ts",
+        "status": "accepted",
+        "title": "Provide a zero-dependency self-updating AI-optimized kg CLI served from /cli/kg.mjs",
+        "updated_at": "2026-12-01T20:37:39.846Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:39.846Z"
+      }
+    },
+    {
+      "id": "dec:stateless-streamable-http-mcp",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Per-agent stdio MCP server processes",
+          "Direct FalkorDB client connections from agents"
+        ],
+        "created_at": "2026-12-01T20:37:39.831Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:stateless-streamable-http-mcp",
+        "rationale": "A single localhost Streamable HTTP MCP endpoint (POST /mcp) avoids fragile stdio subprocess wiring across IDEs and CLI agents while centralizing cross-process write serialization and guardrails.",
+        "source_ref": "packages/mcp-server/src/index.ts",
+        "status": "accepted",
+        "title": "Expose KG via stateless Streamable HTTP MCP server",
+        "updated_at": "2026-12-01T20:37:39.831Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:39.831Z"
+      }
+    },
+    {
+      "id": "dec:zero-hardcoded-dashboard-ui",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Maintain a dedicated React/Vite dashboard app inside repo_graphs"
+        ],
+        "created_at": "2026-12-01T20:37:39.859Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:zero-hardcoded-dashboard-ui",
+        "rationale": "Deterministic JSON exports (export_view, audit_graph) let coding agents render tailored local HTML views on demand with zero frontend maintenance burden.",
+        "source_ref": "README.md",
+        "status": "accepted",
+        "title": "Generate bespoke HTML views on demand instead of maintaining a hardcoded dashboard UI",
+        "updated_at": "2026-12-01T20:37:39.859Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-01T20:37:39.859Z"
+      }
+    },
+    {
+      "id": "fnd:remote-push-manual",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-01T20:37:40.224Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:remote-push-manual",
+        "kind": "risk",
+        "resolved": false,
+        "source_ref": "PR #6 (feat/repo-local-kg-backup)",
+        "status": "open",
+        "summary": "PR #6 automatically syncs local .kg/events.jsonl and .kg/snapshot.json on both CLI writes and MCP writes (via host watcher/tray), but pushing .kg/ off-machine to GitHub still happens only when the user commits and pushes.",
+        "title": "Remote GitHub pushes of .kg/ backups still rely on manual git commit/push",
+        "updated_at": "2026-12-01T20:37:40.224Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "phase:ergonomics-and-cli",
+      "label": "Phase",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.683Z",
+        "created_by": "agent:antigravity",
+        "exit_criteria": [
+          "Windows system tray controller with health polling, auto-start, and 1-shot gh bootstrap installer",
+          "Self-updating AI-optimized kg CLI served from /cli/kg.mjs and /cli/version (PR #4)"
+        ],
+        "id": "phase:ergonomics-and-cli",
+        "name": "Phase 2 — Local Ergonomics, Windows Tray & Self-Updating kg CLI",
+        "order": 2,
+        "status": "completed",
+        "updated_at": "2026-12-01T20:37:39.683Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "phase:foundation",
+      "label": "Phase",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.646Z",
+        "created_by": "agent:antigravity",
+        "exit_criteria": [
+          "FalkorDB + Streamable HTTP MCP server containerized with localhost-only port bindings",
+          "Append-only fsync events.jsonl + canonical snapshot.json + deterministic replay working",
+          "Core ontology guardrails enforced (no hard deletes, cycle rejection, evidence for done, human-gated ADRs)",
+          "Initial project graph seeded and reconciled"
+        ],
+        "id": "phase:foundation",
+        "name": "Phase 0 — Core Containerized KG & MCP Service",
+        "order": 0,
+        "status": "completed",
+        "updated_at": "2026-12-01T20:37:39.646Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "phase:history-and-gates",
+      "label": "Phase",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.668Z",
+        "created_by": "agent:antigravity",
+        "exit_criteria": [
+          "Node history, decision history, changelog, and export_view('history') implemented (PR #1)",
+          "ESLint, duplication, invariants, V8 coverage, CRAP, and Stryker mutation gates passing in CI (PR #3)"
+        ],
+        "id": "phase:history-and-gates",
+        "name": "Phase 1 — History Queries & Deterministic Quality Gates",
+        "order": 1,
+        "status": "completed",
+        "updated_at": "2026-12-01T20:37:39.668Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "phase:operations-and-automation",
+      "label": "Phase",
+      "props": {
+        "created_at": "2026-12-01T20:37:39.697Z",
+        "created_by": "agent:antigravity",
+        "exit_criteria": [
+          "Per-repo/local-folder .kg/ backup, restore, sync, and MCP host watcher shipped (PR #6)",
+          "Optional remote auto-commit/push backup strategy evaluated via spike & dec:automated-backups",
+          "Repository-level AI agent instructions (AGENTS.md, copilot-instructions.md) merged (PR #5)"
+        ],
+        "id": "phase:operations-and-automation",
+        "name": "Phase 3 — Operational Durability, Per-Repo .kg/ Backups & Agent Onboarding",
+        "order": 3,
+        "status": "active",
+        "updated_at": "2026-12-01T20:37:39.697Z",
+        "updated_by": "agent:antigravity"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "src": "act:core-kg-mcp",
+      "type": "GOVERNED_BY",
+      "dst": "con:event-log-source-of-truth",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.343Z",
+        "updated_at": "2026-12-01T20:37:40.343Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "GOVERNED_BY",
+      "dst": "con:human-gated-decisions",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.375Z",
+        "updated_at": "2026-12-01T20:37:40.375Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.327Z",
+        "updated_at": "2026-12-01T20:37:40.327Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "GOVERNED_BY",
+      "dst": "con:no-hard-deletes",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.359Z",
+        "updated_at": "2026-12-01T20:37:40.359Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "GOVERNED_BY",
+      "dst": "con:readonly-cypher-enforced",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.391Z",
+        "updated_at": "2026-12-01T20:37:40.391Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "IMPLEMENTS",
+      "dst": "dec:falkordb-event-sourced-store",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.243Z",
+        "evidence": "Commit 706bb06: EventLogStore + GraphStore + FalkorDB docker-compose",
+        "updated_at": "2026-12-01T20:37:40.243Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "IMPLEMENTS",
+      "dst": "dec:stateless-streamable-http-mcp",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.265Z",
+        "evidence": "Commit 706bb06: packages/mcp-server Streamable HTTP /mcp endpoint",
+        "updated_at": "2026-12-01T20:37:40.265Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "IMPLEMENTS",
+      "dst": "dec:zero-hardcoded-dashboard-ui",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.281Z",
+        "evidence": "Commit 706bb06: export_view + audit_graph deterministic JSON exports",
+        "updated_at": "2026-12-01T20:37:40.281Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "PART_OF",
+      "dst": "phase:foundation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.049Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "TOUCHES",
+      "dst": "art:docker-compose.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.704Z",
+        "intent": "create",
+        "updated_at": "2026-12-01T20:37:40.704Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "TOUCHES",
+      "dst": "art:packages/cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.689Z",
+        "intent": "create",
+        "updated_at": "2026-12-01T20:37:40.689Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "TOUCHES",
+      "dst": "art:packages/core",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.655Z",
+        "intent": "create",
+        "updated_at": "2026-12-01T20:37:40.655Z"
+      }
+    },
+    {
+      "src": "act:core-kg-mcp",
+      "type": "TOUCHES",
+      "dst": "art:packages/mcp-server",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.673Z",
+        "intent": "create",
+        "updated_at": "2026-12-01T20:37:40.673Z"
+      }
+    },
+    {
+      "src": "act:docs-agent-instructions",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.207Z"
+      }
+    },
+    {
+      "src": "act:history-queries",
+      "type": "PART_OF",
+      "dst": "phase:history-and-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.068Z"
+      }
+    },
+    {
+      "src": "act:impl-automated-backups",
+      "type": "DEPENDS_ON",
+      "dst": "act:spike-automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.568Z",
+        "reason": "Evaluate remote backup need and approaches before implementation",
+        "updated_at": "2026-12-01T20:37:40.568Z"
+      }
+    },
+    {
+      "src": "act:impl-automated-backups",
+      "type": "DEPENDS_ON",
+      "dst": "dec:automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.586Z",
+        "reason": "Requires human approval of dec:automated-backups ADR",
+        "updated_at": "2026-12-01T20:37:40.586Z"
+      }
+    },
+    {
+      "src": "act:impl-automated-backups",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.636Z",
+        "updated_at": "2026-12-01T20:37:40.636Z"
+      }
+    },
+    {
+      "src": "act:impl-automated-backups",
+      "type": "GOVERNED_BY",
+      "dst": "con:event-log-source-of-truth",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.619Z",
+        "updated_at": "2026-12-01T20:37:40.619Z"
+      }
+    },
+    {
+      "src": "act:impl-automated-backups",
+      "type": "IMPLEMENTS",
+      "dst": "dec:automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.602Z",
+        "updated_at": "2026-12-01T20:37:40.602Z"
+      }
+    },
+    {
+      "src": "act:impl-automated-backups",
+      "type": "PART_OF",
+      "dst": "act:ws-automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.190Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "GOVERNED_BY",
+      "dst": "con:human-gated-decisions",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.507Z",
+        "updated_at": "2026-12-01T20:37:40.507Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "GOVERNED_BY",
+      "dst": "con:no-hard-deletes",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.523Z",
+        "updated_at": "2026-12-01T20:37:40.523Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "IMPLEMENTS",
+      "dst": "dec:per-repo-dot-kg-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.311Z",
+        "evidence": "PR #6 (feat/repo-local-kg-backup): .kg/ workspace sync, kg watch, Windows tray auto-sync, human-only restore/clear",
+        "updated_at": "2026-12-01T20:37:40.311Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "PART_OF",
+      "dst": "act:ws-automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.154Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "TOUCHES",
+      "dst": "art:packages/core/src/events.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.766Z",
+        "intent": "modify",
+        "updated_at": "2026-12-01T20:37:40.766Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "TOUCHES",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.798Z",
+        "intent": "modify",
+        "updated_at": "2026-12-01T20:37:40.798Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "TOUCHES",
+      "dst": "art:packages/mcp-server/src/index.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.782Z",
+        "intent": "modify",
+        "updated_at": "2026-12-01T20:37:40.782Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "TOUCHES",
+      "dst": "art:README.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.829Z",
+        "intent": "modify",
+        "updated_at": "2026-12-01T20:37:40.829Z"
+      }
+    },
+    {
+      "src": "act:per-repo-kg-sync",
+      "type": "TOUCHES",
+      "dst": "art:scripts/windows/kg-tray.ps1",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.813Z",
+        "intent": "modify",
+        "updated_at": "2026-12-01T20:37:40.813Z"
+      }
+    },
+    {
+      "src": "act:quality-gates",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.408Z",
+        "updated_at": "2026-12-01T20:37:40.408Z"
+      }
+    },
+    {
+      "src": "act:quality-gates",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.446Z",
+        "updated_at": "2026-12-01T20:37:40.446Z"
+      }
+    },
+    {
+      "src": "act:quality-gates",
+      "type": "GOVERNED_BY",
+      "dst": "con:readonly-cypher-enforced",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.429Z",
+        "updated_at": "2026-12-01T20:37:40.429Z"
+      }
+    },
+    {
+      "src": "act:quality-gates",
+      "type": "PART_OF",
+      "dst": "phase:history-and-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.086Z"
+      }
+    },
+    {
+      "src": "act:quality-gates",
+      "type": "TOUCHES",
+      "dst": "art:scripts/check-invariants.mjs",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.719Z",
+        "intent": "create",
+        "updated_at": "2026-12-01T20:37:40.719Z"
+      }
+    },
+    {
+      "src": "act:self-updating-kg-cli",
+      "type": "IMPLEMENTS",
+      "dst": "dec:self-updating-kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.296Z",
+        "evidence": "PR #4 (5b72fd5): packages/kg-cli + /cli/version + /cli/kg.mjs",
+        "updated_at": "2026-12-01T20:37:40.296Z"
+      }
+    },
+    {
+      "src": "act:self-updating-kg-cli",
+      "type": "PART_OF",
+      "dst": "phase:ergonomics-and-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.119Z"
+      }
+    },
+    {
+      "src": "act:self-updating-kg-cli",
+      "type": "TOUCHES",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.751Z",
+        "intent": "create",
+        "updated_at": "2026-12-01T20:37:40.751Z"
+      }
+    },
+    {
+      "src": "act:spike-automated-backups",
+      "type": "GOVERNED_BY",
+      "dst": "con:human-gated-decisions",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.552Z",
+        "updated_at": "2026-12-01T20:37:40.552Z"
+      }
+    },
+    {
+      "src": "act:spike-automated-backups",
+      "type": "GOVERNED_BY",
+      "dst": "dec:automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.537Z",
+        "updated_at": "2026-12-01T20:37:40.537Z"
+      }
+    },
+    {
+      "src": "act:spike-automated-backups",
+      "type": "PART_OF",
+      "dst": "act:ws-automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.172Z"
+      }
+    },
+    {
+      "src": "act:spike-automated-backups",
+      "type": "TOUCHES",
+      "dst": "art:README.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.860Z",
+        "intent": "modify",
+        "updated_at": "2026-12-01T20:37:40.860Z"
+      }
+    },
+    {
+      "src": "act:spike-automated-backups",
+      "type": "TOUCHES",
+      "dst": "art:scripts/windows/kg-tray.ps1",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.845Z",
+        "intent": "modify",
+        "updated_at": "2026-12-01T20:37:40.845Z"
+      }
+    },
+    {
+      "src": "act:windows-tray-bootstrap",
+      "type": "PART_OF",
+      "dst": "phase:ergonomics-and-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.103Z"
+      }
+    },
+    {
+      "src": "act:windows-tray-bootstrap",
+      "type": "TOUCHES",
+      "dst": "art:scripts/windows/kg-tray.ps1",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.735Z",
+        "intent": "create",
+        "updated_at": "2026-12-01T20:37:40.735Z"
+      }
+    },
+    {
+      "src": "act:ws-automated-backups",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.491Z",
+        "updated_at": "2026-12-01T20:37:40.491Z"
+      }
+    },
+    {
+      "src": "act:ws-automated-backups",
+      "type": "GOVERNED_BY",
+      "dst": "con:event-log-source-of-truth",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.461Z",
+        "updated_at": "2026-12-01T20:37:40.461Z"
+      }
+    },
+    {
+      "src": "act:ws-automated-backups",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.475Z",
+        "updated_at": "2026-12-01T20:37:40.475Z"
+      }
+    },
+    {
+      "src": "act:ws-automated-backups",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.136Z"
+      }
+    },
+    {
+      "src": "fnd:remote-push-manual",
+      "type": "DISCOVERED_IN",
+      "dst": "act:ws-automated-backups",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-01T20:37:40.224Z"
+      }
+    }
+  ]
+}

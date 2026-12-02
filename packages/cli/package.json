@@ -1,0 +1,10 @@
+{
+  "name": "@repo-graphs/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "dependencies": {
+    "@repo-graphs/core": "0.1.0",
+    "zod": "^3.24.1"
+  }
+}

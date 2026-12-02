@@ -1,0 +1,17 @@
+{
+  "name": "@repo-graphs/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "falkordb": "^6.0.0",
+    "zod": "^3.24.1"
+  }
+}

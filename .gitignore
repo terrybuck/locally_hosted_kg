@@ -1,0 +1,13 @@
+node_modules/
+**/dist/
+*.tsbuildinfo
+.env
+*.log
+falkordb-data/
+views/*.html
+coverage/
+reports/
+.stryker-tmp/
+.playbook/local/
+graphs/*
+!graphs/.gitkeep

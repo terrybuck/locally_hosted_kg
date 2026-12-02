@@ -1,0 +1,268 @@
+import http from "node:http";
+import { pathToFileURL } from "node:url";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { GraphStore, listGraphs } from "@repo-graphs/core";
+import { createKgMcpServer } from "./tools.js";
+import { loadCliBundle } from "./cli-bundle.js";
+import {
+  classifySyncError,
+  exportGraphBackup,
+  parseGraphSyncRoute,
+  restoreGraphFromRequest,
+} from "./graph-sync.js";
+
+const PORT = Number(process.env.PORT ?? "8787");
+const HOST = process.env.HOST ?? "127.0.0.1";
+const FALKORDB_URL = process.env.FALKORDB_URL ?? "redis://127.0.0.1:6379";
+const GRAPHS_DIR = process.env.GRAPHS_DIR ?? "./graphs";
+const DEFAULT_GRAPH = process.env.DEFAULT_GRAPH ?? "repo_graphs";
+const ENABLE_MCP_DECISION_APPROVAL = process.env.ENABLE_MCP_DECISION_APPROVAL === "true";
+const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MiB (supports restoring large event logs)
+
+async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > MAX_BODY_BYTES) {
+      throw new Error("BODY_TOO_LARGE");
+    }
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return undefined;
+  return JSON.parse(raw);
+}
+
+function sendJson(
+  res: http.ServerResponse,
+  status: number,
+  payload: unknown,
+  extraHeaders?: Record<string, string>,
+): void {
+  res.writeHead(status, { "Content-Type": "application/json", ...extraHeaders });
+  res.end(JSON.stringify(payload));
+}
+
+async function handleHealth(store: GraphStore, res: http.ServerResponse): Promise<void> {
+  try {
+    const dbOk = await store.ping();
+    const graphs = dbOk ? await listGraphs(store) : [];
+    const cli = loadCliBundle();
+    sendJson(res, dbOk ? 200 : 503, {
+      status: dbOk ? "ok" : "degraded",
+      default_graph: DEFAULT_GRAPH,
+      graphs,
+      ...(cli ? { cli_version: cli.version, cli_sha256: cli.sha256 } : {}),
+    });
+  } catch (err) {
+    sendJson(res, 500, { status: "error", message: (err as Error).message });
+  }
+}
+
+function handleCliVersion(res: http.ServerResponse): void {
+  const cli = loadCliBundle();
+  if (!cli) {
+    sendJson(res, 404, { error: "CLI bundle not built on this server" });
+    return;
+  }
+  sendJson(res, 200, {
+    version: cli.version,
+    sha256: cli.sha256,
+    filename: cli.filename,
+    size: cli.size,
+  });
+}
+
+function handleCliDownload(res: http.ServerResponse): void {
+  const cli = loadCliBundle();
+  if (!cli) {
+    sendJson(res, 404, { error: "CLI bundle not built on this server" });
+    return;
+  }
+  res.writeHead(200, {
+    "Content-Type": "text/javascript; charset=utf-8",
+    "Content-Length": String(cli.size),
+    "X-KG-CLI-Version": cli.version,
+    "X-KG-CLI-SHA256": cli.sha256,
+    "Cache-Control": "no-store",
+  });
+  res.end(cli.bytes);
+}
+
+async function handleGraphSyncRequest(
+  store: GraphStore,
+  graph: string,
+  action: "backup" | "restore",
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
+  try {
+    if (action === "backup" && req.method === "GET") {
+      sendJson(res, 200, await exportGraphBackup(store, graph));
+      return;
+    }
+    if (action === "restore" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      sendJson(
+        res,
+        200,
+        await restoreGraphFromRequest(store, graph, body, {
+          allowForce: false,
+          allowNewApprovals: ENABLE_MCP_DECISION_APPROVAL,
+        }),
+      );
+      return;
+    }
+    sendJson(res, 405, { error: "METHOD_NOT_ALLOWED", message: `Unsupported method ${req.method} for /graphs/${graph}/${action}` });
+  } catch (err) {
+    const classified = classifySyncError(err);
+    sendJson(res, classified.status, classified.payload);
+  }
+}
+
+async function handleMcpPost(
+  store: GraphStore,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
+  let body: unknown;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    const tooLarge = err instanceof Error && err.message === "BODY_TOO_LARGE";
+    sendJson(res, tooLarge ? 413 : 400, {
+      jsonrpc: "2.0",
+      error: {
+        code: -32700,
+        message: tooLarge ? "Payload too large (max 8 MiB)" : "Parse error: invalid JSON body",
+      },
+      id: null,
+    });
+    return;
+  }
+
+  const mcpServer = createKgMcpServer(store, {
+    defaultGraph: DEFAULT_GRAPH,
+    enableDecisionApprovalTool: ENABLE_MCP_DECISION_APPROVAL,
+  });
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const cleanup = () => {
+    transport.close().catch(() => {});
+    mcpServer.close().catch(() => {});
+  };
+  res.on("close", cleanup);
+
+  try {
+    await mcpServer.connect(transport);
+    await transport.handleRequest(req, res, body);
+  } catch (err) {
+    console.error("[kg-mcp] Request error:", err);
+    cleanup();
+    if (!res.headersSent) {
+      sendJson(res, 500, {
+        jsonrpc: "2.0",
+        error: { code: -32603, message: "Internal MCP server error" },
+        id: null,
+      });
+    }
+  }
+}
+
+async function handleMcpRequest(
+  store: GraphStore,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
+  if (req.method === "POST") {
+    await handleMcpPost(store, req, res);
+    return;
+  }
+  if (req.method === "GET" || req.method === "DELETE") {
+    sendJson(
+      res,
+      405,
+      {
+        jsonrpc: "2.0",
+        error: { code: -32000, message: "Stateless Streamable HTTP endpoint accepts POST only." },
+        id: null,
+      },
+      { Allow: "POST" },
+    );
+    return;
+  }
+  sendJson(res, 404, { error: "Not found", endpoints: ["/health", "/mcp", "/cli/version", "/cli/kg.mjs", "/graphs/:graph/backup", "/graphs/:graph/restore"] });
+}
+
+async function handleHttpRequest(
+  store: GraphStore,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<void> {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+  if (url.pathname === "/health" && req.method === "GET") {
+    await handleHealth(store, res);
+    return;
+  }
+  if (url.pathname === "/cli/version" && req.method === "GET") {
+    handleCliVersion(res);
+    return;
+  }
+  if (url.pathname === "/cli/kg.mjs" && req.method === "GET") {
+    handleCliDownload(res);
+    return;
+  }
+  const syncRoute = parseGraphSyncRoute(url.pathname);
+  if (syncRoute) {
+    await handleGraphSyncRequest(store, syncRoute.graph, syncRoute.action, req, res);
+    return;
+  }
+  if (url.pathname === "/mcp") {
+    await handleMcpRequest(store, req, res);
+    return;
+  }
+  sendJson(res, 404, { error: "Not found", endpoints: ["/health", "/mcp", "/cli/version", "/cli/kg.mjs", "/graphs/:graph/backup", "/graphs/:graph/restore"] });
+}
+
+export async function startServer() {
+  const store = await GraphStore.connect({
+    falkorUrl: FALKORDB_URL,
+    graphsDir: GRAPHS_DIR,
+  });
+
+  const startupSync = await store.syncAllOnStartup();
+  console.log("[kg-mcp] Startup graph sync:", JSON.stringify(startupSync));
+
+  const httpServer = http.createServer((req, res) => {
+    void handleHttpRequest(store, req, res);
+  });
+
+  httpServer.requestTimeout = 30_000;
+  httpServer.headersTimeout = 10_000;
+
+  await new Promise<void>((resolve) => {
+    httpServer.listen(PORT, HOST, () => {
+      console.log(`[kg-mcp] Listening on http://${HOST}:${PORT}/mcp (default graph: ${DEFAULT_GRAPH})`);
+      resolve();
+    });
+  });
+
+  const shutdown = async () => {
+    console.log("[kg-mcp] Shutting down...");
+    httpServer.close();
+    await store.close();
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+
+  return { httpServer, store };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  startServer().catch((err) => {
+    console.error("[kg-mcp] Fatal startup error:", err);
+    process.exit(1);
+  });
+}

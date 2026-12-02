@@ -1,0 +1,216 @@
+<#
+.SYNOPSIS
+    Installs the self-updating `kg` CLI (`kg.mjs`, `kg.cmd`, POSIX `kg` shim) into
+    %LOCALAPPDATA%\repo_graphs\bin, adds it to User PATH, and installs the global
+    Antigravity `knowledge-graph-cli` skill.
+
+.PARAMETER WaitSeconds
+    Optional maximum seconds to wait/poll for $ServerUrl/cli/kg.mjs while Docker
+    builds or starts the KG container (default: 0).
+
+.PARAMETER SkipSkill
+    Skip installing (or uninstalling) the global Antigravity skill at
+    %USERPROFILE%\.gemini\antigravity\skills\knowledge-graph-cli\SKILL.md.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\windows\install-kg-cli.ps1
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\windows\install-kg-cli.ps1 -WaitSeconds 180
+#>
+[CmdletBinding()]
+param(
+    [string]$BinDir = (Join-Path $env:LOCALAPPDATA "repo_graphs\bin"),
+    [string]$ServerUrl = $(if ($env:KG_URL) { $env:KG_URL } else { "http://127.0.0.1:8787" }),
+    [string]$RepoSlug = $(if ($env:KG_REPO) { $env:KG_REPO } else { "terrybuck/locally_hosted_kg" }),
+    [string]$SkillDir = $(if ($env:KG_SKILL_DIR) { $env:KG_SKILL_DIR } else { Join-Path $env:USERPROFILE ".gemini\antigravity\skills\knowledge-graph-cli" }),
+    [int]$WaitSeconds = 0,
+    [switch]$SkipSkill,
+    [switch]$Uninstall
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
+$LocalBundle = Join-Path $RepoRoot "packages\kg-cli\dist\kg.mjs"
+$LocalSkill = Join-Path $RepoRoot "skills\knowledge-graph-cli\SKILL.md"
+$TargetMjs = Join-Path $BinDir "kg.mjs"
+$TargetCmd = Join-Path $BinDir "kg.cmd"
+$TargetSh = Join-Path $BinDir "kg"
+$TargetSkill = Join-Path $SkillDir "SKILL.md"
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+if ($Uninstall.IsPresent) {
+    foreach ($f in @($TargetMjs, $TargetCmd, $TargetSh)) {
+        if (Test-Path $f) {
+            Remove-Item -Path $f -Force
+            Write-Host "Removed $f"
+        }
+    }
+    if (-not $SkipSkill.IsPresent -and (Test-Path $TargetSkill)) {
+        Remove-Item -Path $TargetSkill -Force
+        Write-Host "Removed $TargetSkill"
+        $remaining = @(Get-ChildItem -Path $SkillDir -Force -ErrorAction SilentlyContinue)
+        if ($remaining.Count -eq 0) {
+            Remove-Item -Path $SkillDir -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Write-Host "kg CLI uninstalled."
+    exit 0
+}
+
+function Install-GlobalAntigravitySkill {
+    if ($SkipSkill.IsPresent) {
+        return
+    }
+    $skillContent = $null
+    $skillSource = $null
+
+    if (Test-Path $LocalSkill) {
+        $skillContent = [System.IO.File]::ReadAllText($LocalSkill, $Utf8NoBom)
+        $skillSource = $LocalSkill
+    } elseif (Get-Command gh -ErrorAction SilentlyContinue) {
+        $tmpSkill = Join-Path ([System.IO.Path]::GetTempPath()) ("kg_skill_" + [Guid]::NewGuid().ToString("N") + ".md")
+        try {
+            $dlProc = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+                -ArgumentList "/d /s /c `"gh api repos/$RepoSlug/contents/skills/knowledge-graph-cli/SKILL.md -H Accept:application/vnd.github.raw > `"$tmpSkill`"`"" `
+                -NoNewWindow -Wait -PassThru
+            if ($dlProc.ExitCode -eq 0 -and (Test-Path $tmpSkill) -and ((Get-Item $tmpSkill).Length -gt 0)) {
+                $skillContent = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
+                $skillSource = "github:$RepoSlug"
+            }
+        } finally {
+            if (Test-Path $tmpSkill) { Remove-Item -Path $tmpSkill -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($skillContent) -or ($skillContent.TrimStart() -notmatch '^---')) {
+        Write-Warning "Could not locate valid knowledge-graph-cli/SKILL.md; skipping global Antigravity skill install."
+        return
+    }
+
+    if (-not (Test-Path $SkillDir)) {
+        New-Item -ItemType Directory -Path $SkillDir -Force | Out-Null
+    }
+    [System.IO.File]::WriteAllText($TargetSkill, $skillContent, $Utf8NoBom)
+    Write-Host "Installed skill  : $TargetSkill (from $skillSource)" -ForegroundColor Green
+}
+
+function Try-DownloadCliBundle {
+    param(
+        [string]$Url,
+        [string]$DestPath
+    )
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $DestPath -TimeoutSec 3 -UseBasicParsing
+        if ((Test-Path $DestPath) -and ((Get-Item $DestPath).Length -gt 0)) {
+            $firstLine = Get-Content -Path $DestPath -TotalCount 1
+            if ($firstLine -match '^#!/usr/bin/env node') {
+                return $true
+            }
+        }
+    } catch {
+        # Caller handles retries and fallbacks.
+    }
+    if (Test-Path $DestPath) {
+        Remove-Item -Path $DestPath -Force -ErrorAction SilentlyContinue
+    }
+    return $false
+}
+
+# Install the global Antigravity skill first so it is always present even if Docker is still starting.
+Install-GlobalAntigravitySkill
+
+if (-not (Test-Path $BinDir)) {
+    New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
+}
+
+$tmpFile = Join-Path $BinDir ("kg.tmp." + [Guid]::NewGuid().ToString("N") + ".mjs")
+$sourceLabel = $null
+$bundleUrl = ($ServerUrl.TrimEnd('/')) + "/cli/kg.mjs"
+
+try {
+    # 1. Try running local KG server first so CLI matches the active container
+    if (Try-DownloadCliBundle -Url $bundleUrl -DestPath $tmpFile) {
+        $sourceLabel = $bundleUrl
+    } elseif ($WaitSeconds -gt 0) {
+        Write-Host "Waiting up to ${WaitSeconds}s for KG server at $bundleUrl (Docker may still be building/starting)..." -ForegroundColor Cyan
+        $deadline = (Get-Date).AddSeconds($WaitSeconds)
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            if (Try-DownloadCliBundle -Url $bundleUrl -DestPath $tmpFile) {
+                $sourceLabel = $bundleUrl
+                break
+            }
+        }
+    }
+
+    # 2. Fallback to local repo build output
+    if (-not $sourceLabel -and (Test-Path $LocalBundle)) {
+        Copy-Item -Path $LocalBundle -Destination $tmpFile -Force
+        $sourceLabel = $LocalBundle
+    }
+
+    # 3. Fallback to GitHub Release asset via gh CLI
+    if (-not $sourceLabel -and (Get-Command gh -ErrorAction SilentlyContinue)) {
+        $ghTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("kg_gh_" + [Guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $ghTmp -Force | Out-Null
+        try {
+            & gh release download --repo $RepoSlug --pattern kg.mjs --dir $ghTmp --clobber 2>$null
+            $ghFile = Join-Path $ghTmp "kg.mjs"
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $ghFile)) {
+                Copy-Item -Path $ghFile -Destination $tmpFile -Force
+                $sourceLabel = "github:$RepoSlug"
+            }
+        } finally {
+            Remove-Item -Path $ghTmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    if (-not $sourceLabel) {
+        throw "Could not obtain kg.mjs from $bundleUrl, local build ($LocalBundle), or GitHub release. Start the KG server or run 'npm run build' first."
+    }
+
+    $firstLine = Get-Content -Path $tmpFile -TotalCount 1
+    if ($firstLine -notmatch '^#!/usr/bin/env node') {
+        throw "Downloaded kg.mjs failed validation (missing Node shebang)."
+    }
+
+    Move-Item -Path $tmpFile -Destination $TargetMjs -Force
+} finally {
+    if (Test-Path $tmpFile) {
+        Remove-Item -Path $tmpFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$cmdShim = "@echo off`r`nnode `"%~dp0kg.mjs`" %*`r`n"
+[System.IO.File]::WriteAllText($TargetCmd, $cmdShim, [System.Text.Encoding]::ASCII)
+
+$shShim = '#!/usr/bin/env sh' + "`n" + 'exec node "$(dirname "$0")/kg.mjs" "$@"' + "`n"
+[System.IO.File]::WriteAllText($TargetSh, $shShim, $Utf8NoBom)
+
+# Ensure BinDir is on user PATH (idempotent)
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$entries = @()
+if ($userPath) {
+    $entries = $userPath -split ';' | Where-Object { $_ -ne '' }
+}
+$alreadyOnPath = @($entries | Where-Object { $_.TrimEnd('\').ToLowerInvariant() -eq $BinDir.TrimEnd('\').ToLowerInvariant() })
+if ($alreadyOnPath.Count -eq 0) {
+    $newUserPath = if ($userPath) { "$userPath;$BinDir" } else { $BinDir }
+    [Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
+    Write-Host "Added $BinDir to User PATH (restart terminals / Antigravity to pick up 'kg')." -ForegroundColor Yellow
+}
+
+if ($env:Path -notlike "*$BinDir*") {
+    $env:Path = "$env:Path;$BinDir"
+}
+
+Write-Host "Installed kg CLI : $TargetCmd (from $sourceLabel)" -ForegroundColor Green
+if (Get-Command node -ErrorAction SilentlyContinue) {
+    & node $TargetMjs --version
+} else {
+    Write-Warning "Node.js (>=20) was not found on PATH. Install Node.js (winget install OpenJS.NodeJS.LTS) to run 'kg'."
+}

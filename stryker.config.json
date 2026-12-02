@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": {
+    "pool": "vmThreads",
+    "related": false
+  },
+  "checkers": [],
+  "tsconfigFile": "tsconfig.mutation.json",
+  "timeoutMS": 2500,
+  "maxTestRunnerReuse": 250,
+  "ignorePatterns": ["coverage", "reports", "graphs", "packages/cli"],
+  "mutate": [
+    "packages/core/src/**/*.ts",
+    "packages/mcp-server/src/**/*.ts",
+    "packages/kg-cli/src/**/*.ts",
+    "!packages/*/src/**/*.test.ts",
+    "!packages/mcp-server/src/index.ts",
+    "!packages/core/src/index.ts",
+    "!packages/core/src/store-types.ts",
+    "!packages/kg-cli/src/index.ts",
+    "!packages/kg-cli/src/commands.ts",
+    "!packages/kg-cli/src/prompts.ts"
+  ],
+  "ignoreStatic": true,
+  "reporters": ["progress", "clear-text", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "thresholds": { "high": 90, "low": 80, "break": 80 },
+  "coverageAnalysis": "perTest"
+}

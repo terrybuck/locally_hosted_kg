@@ -1,0 +1,44 @@
+services:
+  falkordb:
+    image: falkordb/falkordb:latest
+    container_name: repo-graphs-falkordb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - falkordb_data:/var/lib/falkordb/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kg-mcp:
+    build:
+      context: .
+      dockerfile: packages/mcp-server/Dockerfile
+    container_name: repo-graphs-mcp
+    user: "${KG_UID:-1000}:${KG_GID:-1000}"
+    restart: unless-stopped
+    depends_on:
+      falkordb:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      PORT: "8787"
+      HOST: "0.0.0.0"
+      FALKORDB_URL: "redis://falkordb:6379"
+      GRAPHS_DIR: "/data/graphs"
+      DEFAULT_GRAPH: "${DEFAULT_GRAPH:-repo_graphs}"
+    volumes:
+      - "${KG_GRAPHS_DIR:-./graphs}:/data/graphs"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  falkordb_data:

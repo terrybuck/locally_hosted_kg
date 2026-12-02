@@ -1,0 +1,14 @@
+.git
+node_modules
+**/node_modules
+**/dist
+*.tsbuildinfo
+**/*.tsbuildinfo
+coverage
+reports
+.stryker-tmp
+graphs
+falkordb-data
+views
+*.log
+.env
