@@ -108,7 +108,7 @@ Open your project in **Antigravity**, **GitHub Copilot**, **Claude Code**, **Cod
 
 ```text
 Initialize and ingest this repository into our local Knowledge Graph using the `kg` CLI
-(see `skills/knowledge-graph-cli/SKILL.md` / `skills/kg-ingest/SKILL.md` and `docs/INGESTION.md`).
+(following your installed `knowledge-graph-cli` / `kg-ingest` skill, or `docs/INGESTION.md` in `locally_hosted_kg`).
 
 1. Run `kg health` and `kg init <project_name>` if `.kg/config.json` does not exist yet.
 2. Read the repo's README, roadmap/planning docs, ADRs, configs, and directory structure.
@@ -124,10 +124,11 @@ See **[`docs/INGESTION.md`](docs/INGESTION.md)** for the full step-by-step inges
 
 #### Optional: Auto-Scan Repo Files & Quality Gates
 
-From your `locally_hosted_kg` checkout (after `npm ci && npm run build`), you can also non-destructively scan a repository's key files and `.playbook/` gate status into `Artifact` nodes:
+From your `locally_hosted_kg` checkout (after `npm ci && npm run build`), you can also non-destructively scan a repository's key files and `.playbook/` gate status into `Artifact` nodes, then pull the new events into your project's `.kg/`:
 
 ```bash
 npm run sync:artifacts -- my_project --repo /path/to/your-project
+cd /path/to/your-project && kg backup
 ```
 
 ---
@@ -179,7 +180,7 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\antigravity\skills
 Copy-Item skills\kg-ingest\SKILL.md "$env:USERPROFILE\.gemini\antigravity\skills\kg-ingest\SKILL.md"
 ```
 
-Generate ready-to-paste Markdown rules for any harness (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/`):
+Generate ready-to-paste Markdown rules for any harness (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/`; swap `KG_ACTOR=agent:<harness>` as needed):
 
 ```bash
 kg prompt
@@ -190,12 +191,12 @@ kg prompt
 | Override | Env Var | CLI Flag | Purpose |
 |---|---|---|---|
 | **Agent identity** | `KG_ACTOR` | `-a, --actor` | Identifies who wrote each event (e.g., `agent:claude`, `agent:codex`, `agent:copilot`, `human:alex`). Required on writes. |
-| **Server URL** | `KG_URL` | `-u, --url` | Defaults to `http://127.0.0.1:8787` (or `"url"` in `.kg/config.json`). Useful in WSL or custom ports. |
+| **Server URL** | `KG_URL` | `-u, --url` | Defaults to `http://127.0.0.1:8787` (or `"url"` in `.kg/config.json`). Useful in WSL2 (non-mirrored networking) or custom ports. |
 | **Target graph** | `KG_GRAPH` | `-g, --graph` | Overrides `.kg/config.json` and the server's `DEFAULT_GRAPH` (`repo_graphs`). |
 | **Workspace dir** | `KG_DIR` | `--dir` | Target a specific project directory or `.kg/` folder outside `cwd`. |
 | **Skip auto-backup** | `KG_NO_AUTO_BACKUP=1` | `--no-backup` | Skip automatic `.kg/events.jsonl` + `snapshot.json` backup after writes (or set `"auto_backup": false` in `.kg/config.json`). |
 | **Skip auto-update** | `KG_NO_AUTO_UPDATE=1` | `--no-update` | Disable the 60s CLI self-update check against `/cli/version`. |
-| **Docker cache / default graph** | `KG_GRAPHS_DIR`, `DEFAULT_GRAPH` | *(compose env)* | Point Docker's `/data/graphs` bind mount outside the repo or change the server's default graph. |
+| **Docker cache / default graph** | `KG_GRAPHS_DIR`, `GRAPHS_DIR`, `DEFAULT_GRAPH` | *(compose / host CLI env)* | Point Docker's `/data/graphs` bind mount outside the repo (`KG_GRAPHS_DIR`); set `GRAPHS_DIR` to the same path when running host `npm run` admin commands. |
 
 #### Direct MCP Clients (VS Code / GitHub Copilot / Cursor / Claude Code / opencode)
 
@@ -218,11 +219,11 @@ If a client connects via Streamable HTTP MCP instead of the `kg` CLI, point it a
 
 #### Caveats When Using Different Harnesses
 
-1. **Localhost-only by design (`127.0.0.1:8787`):** Works for any local IDE/CLI on your machine (including WSL talking to Windows localhost). **Cloud/remote sandboxes** (e.g., remote agent VMs without access to your machine's `127.0.0.1`) will get exit code `3` (`SERVER_UNREACHABLE`) on live calls—they can still read your committed `.kg/snapshot.json` and `.kg/events.jsonl` offline for full context, while writes require your local KG service.
+1. **Localhost-only by design (`127.0.0.1:8787`):** Works for any local IDE/CLI on your machine (and WSL2 with mirrored networking; on WSL2 without `networkingMode=mirrored`, point `KG_URL` at your Windows host IP or run Docker inside WSL). **Cloud/remote sandboxes** without access to your machine's `127.0.0.1` will get exit code `3` (`SERVER_UNREACHABLE`) on live calls—they can still read your committed `.kg/snapshot.json` and `.kg/events.jsonl` offline for full context, while writes require your local KG service.
 2. **MCP-only clients do not auto-backup `.kg/`:** Every write through `kg` CLI automatically updates `.kg/events.jsonl` and `.kg/snapshot.json`. If a harness writes exclusively through direct HTTP MCP, keep the **Windows KG tray** running (auto-mirrors registered `.kg/` workspaces) or run **`kg watch`** in the background on Linux/macOS.
-3. **Shell-quoting differences (PowerShell vs. Bash):** Some harnesses execute commands through PowerShell on Windows and Bash on Linux/macOS. For multi-line descriptions, arrays, or batch calls, prefer piping JSON via **`--stdin`** (or `--input -`) instead of complex nested quotes.
+3. **Shell-quoting differences (PowerShell vs. Bash) & `--summary="..."`:** Some harnesses execute commands through PowerShell on Windows and Bash on Linux/macOS. For multi-line descriptions, arrays, or batch calls, prefer piping JSON via **`--stdin`** (or `--input -`) instead of complex nested quotes. When passing a tool's `summary` field on the command line (`kg finding`, `kg set-gate`, `kg upsert-artifact`), always use `--summary="..."` (with `=`) so it does not collide with the global `--summary` output-format flag.
 4. **Restart open IDEs & terminals after installing:** Already-open terminals and IDE agent sessions cache `PATH` and skill directories; restart them after running `bootstrap.ps1`, `install-kg-cli.ps1`, or `install-kg.sh`.
-5. **Human-gated operations apply across every harness:** Regardless of whether you use Antigravity, Claude Code, Codex, Copilot, or raw MCP, promoting `Decision` nodes (`npm run approve`), forcing diverged restores (`npm run restore --force`), and wiping graphs (`npm run clear`) are intentionally restricted to the host CLI.
+5. **Human-gated operations apply across every harness:** Regardless of whether you use Antigravity, Claude Code, Codex, Copilot, or raw MCP, promoting `Decision` nodes (`npm run approve -- <graph> <id> --note "..."`), forcing diverged restores (`npm run restore -- <graph> <events.jsonl> --force`), and wiping graphs (`npm run clear -- <graph> --confirm <graph>`) are intentionally restricted to the host CLI.
 6. **Non-TTY output behavior:** `kg` automatically switches to single-line compact JSON and JSON `stderr` errors when `stdout` is not a TTY (which covers almost all AI harnesses); pass `--summary` for human/AI-scannable text or `--json` for pretty-printed JSON.
 
 ---
@@ -257,7 +258,7 @@ kg decisions --summary
 
 # Approve, reject, or defer from your locally_hosted_kg checkout (after `npm ci && npm run build`)
 npm run approve -- my_project dec:example --note "Approved architecture decision"
-npm run approve -- my_project dec:other --reject --note "Deferring out-of-scope proposal"
+npm run approve -- my_project dec:other --defer --note "Deferring out-of-scope proposal"
 
 # Sync the approved decision back into your project's .kg/ folder
 cd /path/to/your-project && kg backup
@@ -283,16 +284,16 @@ kg export [mvp_roadmap|critical_path|decisions|tech_debt|history|full]
 kg cypher "MATCH (a:Action {status:'open'}) RETURN a.id, a.title LIMIT 10"
 kg graphs
 
-# Mutate (flags, --input '{...}', or piped --stdin; preview safely with --dry-run)
+# Mutate (set KG_ACTOR or pass -a; supports flags, --input '{...}', or --stdin; preview with --dry-run)
 kg upsert-action act:new -t "Title" -k slice --phase-id phase:mvp -r "Plan slice"
-echo '{"id":"act:new","title":"Example","kind":"slice","rationale":"Plan"}' | kg upsert-action --stdin --dry-run
+echo '{"id":"act:new","title":"Example","kind":"slice","rationale":"Plan"}' | kg upsert-action -a agent:antigravity --stdin --dry-run
 kg update-action act:new -p p1 -r "Raise priority"
 kg link act:new DEPENDS_ON act:prereq -r "Add dependency"
 kg propose-decision dec:id -t "ADR title" --why "Detailed rationale" -r "Propose ADR"
-kg finding fnd:id act:new -k risk -s high -t "Risk title" -d "Details" -r "Record finding"
+kg finding fnd:id act:new -k risk -t "Risk title" --summary="Details" --blocking -r "Record finding"
 kg resolve-finding fnd:id --resolution "Mitigated" -r "Resolved"
 kg upsert-artifact art:id --path path/to/file -k file -r "Track artifact"
-kg set-gate art:id pass --summary "CI green" -r "Update gate"
+kg set-gate art:id pass --summary="CI green" -r "Update gate"
 
 # Dynamic schema discovery, batching & self-update
 kg tools
@@ -300,6 +301,8 @@ kg schema propose-decision
 kg batch --input '[{"tool":"frontier","args":{"limit":5}},{"tool":"decisions"}]'
 kg update [--check] [--source auto|server|github]
 ```
+
+> **Note on `--summary="..."`:** Use `=` (e.g. `--summary="CI green"`) when passing a tool's `summary` field so it does not collide with the global `--summary` output-format flag.
 
 **Why `kg` is AI-friendly:**
 - **TTY-aware compact output:** Emits single-line compact JSON in non-TTY/agent shells (saving tokens), pretty JSON in interactive terminals, and dense `--summary` / `--fields a,b,c` projections on demand.
@@ -314,7 +317,7 @@ kg update [--check] [--source auto|server|github]
 - **7 Edge Types:** `PART_OF`, `DEPENDS_ON`, `SUPERSEDES`, `GOVERNED_BY`, `TOUCHES`, `IMPLEMENTS`, `DISCOVERED_IN`
 - **Deterministic invariants enforced on every write:**
   1. **No hard deletes** — supersede, obsolete, defer, or resolve only (with mandatory `actor` + `rationale`).
-  2. **Cycle rejection** on `DEPENDS_ON` and `PART_OF`, plus single-phase assignment.
+  2. **Cycle rejection** on `DEPENDS_ON`, `PART_OF`, and `SUPERSEDES`, plus single-phase assignment.
   3. **Evidence required** to transition an `Action` to `done`.
   4. **Decision approval gate** — coding agents can only create `Decision` nodes as `proposed` (and propose supersessions); promoting to `accepted` requires explicit human approval (`npm run approve`).
   5. **Computed ready frontier** — `get_frontier` derives ready vs blocked leaf actions directly from `DEPENDS_ON` edges and open blocking `Finding`s.
@@ -354,7 +357,7 @@ Skip automatic `.kg/` backups on a write with `--no-backup` (or `KG_NO_AUTO_BACK
   npm run clear -- <graph> --confirm <graph>
   ```
 
-> **Server-side runtime cache:** Docker mounts `${KG_GRAPHS_DIR:-./graphs}` at `/data/graphs` for server-side event logs; canonical project backups live in each project's own `.kg/` directory. You can point Docker's runtime cache elsewhere via `KG_GRAPHS_DIR`.
+> **Server-side runtime cache:** Docker mounts `${KG_GRAPHS_DIR:-./graphs}` at `/data/graphs` for server-side event logs; canonical project backups live in each project's own `.kg/` directory. If you point Docker's runtime cache elsewhere via `KG_GRAPHS_DIR`, set `GRAPHS_DIR` to the same path when running host `npm run` admin commands.
 
 ---
 

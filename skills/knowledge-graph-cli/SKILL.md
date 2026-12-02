@@ -42,9 +42,9 @@ Each project repository or local non-git folder owns its own `.kg/` directory (`
 
 ```bash
 kg init [graph_name] [--dir P] [--backup-dir D]  # create .kg/config.json, register & sync initial backup
-kg sync [--dir P] [--force]                      # reconcile local .kg/events.jsonl <-> KG server (run after git pull/checkout)
+kg sync [--dir P]                                # reconcile local .kg/events.jsonl <-> KG server (run after git pull/checkout)
 kg backup [--dir P]                              # export server -> local .kg/events.jsonl & snapshot.json
-kg restore [--dir P] [--force]                   # replay local .kg/events.jsonl -> FalkorDB
+kg restore [--dir P]                             # safe fast-forward replay of local .kg/events.jsonl -> FalkorDB
 kg watch [--once] [--interval ms]                # mirror server mutations (MCP + CLI) into registered .kg/ folders
 kg workspaces [--prune]                          # list registered local .kg/ workspaces on this host
 ```
@@ -110,17 +110,17 @@ echo '{"id":"act:example","title":"Title","kind":"slice","acceptance_criteria":[
 # Partial metadata edit / edges / supersession
 kg update-action <id> -p p1 -r "Raise priority"
 kg link <src> <PART_OF|DEPENDS_ON|GOVERNED_BY|TOUCHES|IMPLEMENTS|DISCOVERED_IN> <dst> -r "Link dependency"
-kg supersede-action <new_id> <old_id> -r "Replaced scope"
+kg supersede-action --new-action-id <new_id> --old-action-id <old_id> -r "Replaced scope"
 
 # Architectural Decisions (created as status='proposed' for human approval)
 kg propose-decision dec:example -t "Decision title" --why "Detailed rationale" -r "Propose ADR"
-kg propose-supersede <new_dec_id> <old_dec_id> -r "Propose replacement ADR"
+kg propose-supersede --new-decision-id <new_dec_id> --old-decision-id <old_dec_id> -r "Propose replacement ADR"
 
-# Findings, Artifacts, Gates, and Snapshots
-kg finding fnd:example <target_id> -k risk -s high -t "Finding title" -d "Details" -r "Recorded finding"
+# Findings, Artifacts, Gates, and Snapshots (use --summary="..." with `=` to avoid colliding with the global --summary output flag)
+kg finding fnd:example <target_id> -k risk -t "Finding title" --summary="Details" --blocking -r "Recorded finding"
 kg resolve-finding <finding_id> --resolution "How it was resolved" -r "Verified fix"
 kg upsert-artifact art:example --path path/to/file -k file -r "Track artifact"
-kg set-gate <artifact_id> <pass|fail|unknown> --summary "Gate output" -r "Updated gate"
+kg set-gate <artifact_id> <pass|fail|unknown> --summary="Gate output" -r "Updated gate"
 kg snapshot
 ```
 

@@ -34,10 +34,10 @@ Present a brief, scannable ingestion plan to the user (unless they explicitly as
 | `Phase` | `phase:<slug>` | `name`, `order` (`0..100`), `status` (`completed \| active \| planned`), `exit_criteria` |
 | `Constraint` | `con:<slug>` | `title`, `rule`, `severity` (`hard \| soft`), `status` (`active \| retired`) |
 | `Decision` | `dec:<slug>` | `title`, `decision_rationale`, `alternatives`, optional `source_ref` (created `proposed`) |
-| `Action` (container) | `act:ws-<slug>` | `kind: "workstream"`, `priority`, `status`, `phase_id` |
-| `Action` (leaf) | `act:<slug>` | `kind` (`slice \| spike \| bug \| tech_debt \| gate_fix \| docs`), `priority`, `status`, `phase_id`, optional `parent_id`, `acceptance_criteria`, and mandatory `evidence` if `status: "done"` |
+| `Action` (container) | `act:ws-<slug>` | `title`, `kind: "workstream"`, `priority`, `status`, `phase_id` |
+| `Action` (leaf) | `act:<slug>` | `title`, `kind` (`slice \| spike \| bug \| tech_debt \| gate_fix \| docs`), `priority`, `status`, `phase_id`, optional `parent_id`, `acceptance_criteria`, and mandatory `evidence` if `status: "done"` |
 | `Artifact` | `art:<path-or-slug>` | `path`, `kind` (`file \| package \| sidecar \| doc \| spike_artifact \| gate`), `gate_status` (`pass \| fail \| unknown`) |
-| `Finding` | `fnd:<slug>` | `target_id` (existing `Action` or `Artifact`), `kind` (`benchmark \| risk \| open_question \| bug_root_cause \| spike_result`), `severity`, `title`, `details`, `blocking` (`true \| false`) |
+| `Finding` | `fnd:<slug>` | `target_id` (existing `Action` or `Artifact`), `kind` (`benchmark \| risk \| open_question \| bug_root_cause \| spike_result`), `title`, `summary`, optional `blocking` (`true \| false`), optional `source_ref` |
 
 ## 4. Seed `Phase` & `Constraint` Nodes (Empty Graph Only)
 

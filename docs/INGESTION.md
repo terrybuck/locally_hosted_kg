@@ -9,8 +9,8 @@ This guide explains how to ingest an existing repository (or plain local project
 Make sure the KG service is running (`kg health` returns `"status":"ok"`), then open your project in **Antigravity**, **GitHub Copilot**, **Claude Code**, **Codex**, or another coding agent and paste:
 
 ```text
-Ingest this project into our local Knowledge Graph (`locally_hosted_kg`) following
-`skills/kg-ingest/SKILL.md` (or `docs/INGESTION.md`):
+Ingest this project into our local Knowledge Graph (`locally_hosted_kg`) following your
+installed `kg-ingest` / `knowledge-graph-cli` skill (or `docs/INGESTION.md` in `locally_hosted_kg`):
 
 1. Verify `kg health` and run `kg init <project_name>` if `.kg/config.json` does not exist yet.
 2. Survey the project's README, roadmap/plan docs, ADRs, issue lists, build/CI config, and
