@@ -189,6 +189,12 @@ cd /path/to/your-project && kg backup
 
 Finally, commit `.kg/config.json`, `.kg/events.jsonl`, and `.kg/snapshot.json` into your project repository!
 
+> **Using a different IDE or harness (Claude Code, Codex, Cursor, Copilot, Windsurf, etc.)?**
+> - Set `KG_ACTOR=agent:<harness>` (or pass `-a agent:<harness>`) so the event log records which agent authored each change.
+> - Prefer `kg batch --stdin` (or `--input -`) over complex inline flags so payloads work identically in PowerShell and Bash.
+> - If your harness writes via **direct HTTP MCP** instead of `kg`, run `kg backup` afterward (or keep the Windows KG tray / `kg watch` running) so `.kg/` mirrors the MCP writes.
+> - See [`README.md` Step 4](../README.md#step-4-connect-any-ide-or-ai-coding-harness) for `KG_SKILL_DIR` / `-SkillDir` overrides and all harness caveats.
+
 ---
 
 ## 4. Troubleshooting Common Ingestion Errors

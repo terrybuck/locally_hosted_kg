@@ -132,21 +132,74 @@ npm run sync:artifacts -- my_project --repo /path/to/your-project
 
 ---
 
-### Step 4: Connect Your AI Coding Agents & Skills
+### Step 4: Connect Any IDE or AI Coding Harness
 
-#### Antigravity (Skills)
-- **`skills/knowledge-graph-cli/SKILL.md`** — automatically installed to `~/.gemini/antigravity/skills/knowledge-graph-cli/SKILL.md` (Linux/macOS/WSL) or `%USERPROFILE%\.gemini\antigravity\skills\knowledge-graph-cli\SKILL.md` (Windows) by the installers in Step 1. Covers preflight, day-to-day reads/writes, `.kg/` sync, guardrails, and project ingestion.
-- **`skills/kg-ingest/SKILL.md`** — dedicated ingestion/bootstrapping skill you can copy into `~/.gemini/antigravity/skills/kg-ingest/SKILL.md` (or `%USERPROFILE%\.gemini\antigravity\skills\kg-ingest\SKILL.md`) or your project's `.agents/skills/` folder when onboarding new repos.
+Because `locally_hosted_kg` exposes both a **zero-dependency shell CLI (`kg`)** and a **standard Streamable HTTP MCP server (`http://127.0.0.1:8787/mcp`)**, it works with virtually any local IDE or agent harness.
 
-#### AGENTS.md / Copilot / Claude Code / Codex / Cursor
-Generate ready-to-paste agent instructions for any project's `AGENTS.md`, `CLAUDE.md`, or `.github/copilot-instructions.md`:
+#### Harness Compatibility Matrix
+
+| IDE / Agent Harness | Recommended Integration | Actor (`KG_ACTOR`) | Skill / Rules Location |
+|---|---|---|---|
+| **Antigravity** | `kg` CLI + auto-installed global skill | `agent:antigravity` | `~/.gemini/antigravity/skills/knowledge-graph-cli/SKILL.md` (default) |
+| **Claude Code** | `kg` CLI + skill/rules (or HTTP MCP: `claude mcp add --transport http locally-hosted-kg http://127.0.0.1:8787/mcp`) | `agent:claude` | `~/.claude/skills/knowledge-graph-cli/SKILL.md` or `CLAUDE.md` |
+| **OpenAI Codex CLI** | `kg` CLI + skill/rules | `agent:codex` | `~/.codex/skills/knowledge-graph-cli/SKILL.md` or `AGENTS.md` |
+| **VS Code / GitHub Copilot & Copilot CLI** | `kg` CLI + `.github/copilot-instructions.md` and/or `.vscode/mcp.json` | `agent:copilot` | `.github/copilot-instructions.md` (run `kg prompt`) |
+| **Cursor / Windsurf** | `kg` CLI + rules file and/or HTTP MCP URL in MCP settings | `agent:cursor` / `agent:windsurf` | `.cursor/rules/kg.mdc` or `.windsurfrules` (run `kg prompt`) |
+| **Cline / Roo Code / opencode / Aider / Goose** | `kg` CLI via shell tool and/or HTTP MCP (`http://127.0.0.1:8787/mcp`) | `agent:<name>` | Project `AGENTS.md` / `.agents/skills/` (run `kg prompt`) |
+
+#### Overriding Install Locations for Different Harnesses
+
+By default, the installers place `skills/knowledge-graph-cli/SKILL.md` into Antigravity's global skills directory (`~/.gemini/antigravity/skills/knowledge-graph-cli`). Override or skip this for any other harness:
+
+```bash
+# Linux / macOS / WSL — install skill into Claude Code, Codex, or a repo-local .agents/skills/ folder
+KG_SKILL_DIR="$HOME/.claude/skills/knowledge-graph-cli" bash scripts/install-kg.sh --wait 180
+KG_SKILL_DIR="$HOME/.codex/skills/knowledge-graph-cli"  bash scripts/install-kg.sh --wait 180
+KG_SKILL_DIR="/path/to/repo/.agents/skills/knowledge-graph-cli" bash scripts/install-kg.sh
+
+# Or install only the `kg` CLI binary and skip installing any skill
+bash scripts/install-kg.sh --skip-skill
+
+# Optional: also copy the dedicated ingestion skill into your harness's skills directory
+mkdir -p "$HOME/.claude/skills/kg-ingest"
+cp skills/kg-ingest/SKILL.md "$HOME/.claude/skills/kg-ingest/SKILL.md"
+```
+
+```powershell
+# Windows — redirect the skill install during 1-shot bootstrap (e.g., for Claude Code or Codex)
+$env:KG_SKILL_DIR = "$env:USERPROFILE\.claude\skills\knowledge-graph-cli"
+gh api repos/terrybuck/locally_hosted_kg/contents/scripts/windows/bootstrap.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex
+
+# Or from a local checkout with explicit flags (-SkillDir or -SkipSkill)
+powershell -ExecutionPolicy Bypass -File scripts\windows\install-kg-cli.ps1 -SkillDir "$env:USERPROFILE\.codex\skills\knowledge-graph-cli"
+powershell -ExecutionPolicy Bypass -File scripts\windows\install-kg-cli.ps1 -SkipSkill
+
+# Optional: copy the standalone ingestion skill
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\antigravity\skills\kg-ingest" | Out-Null
+Copy-Item skills\kg-ingest\SKILL.md "$env:USERPROFILE\.gemini\antigravity\skills\kg-ingest\SKILL.md"
+```
+
+Generate ready-to-paste Markdown rules for any harness (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/`):
 
 ```bash
 kg prompt
 ```
 
-#### Direct MCP Clients (VS Code / GitHub Copilot / opencode)
-If your client prefers direct Streamable HTTP MCP instead of the `kg` CLI, point it at `http://127.0.0.1:8787/mcp`:
+#### Runtime Overrides (Environment Variables & CLI Flags)
+
+| Override | Env Var | CLI Flag | Purpose |
+|---|---|---|---|
+| **Agent identity** | `KG_ACTOR` | `-a, --actor` | Identifies who wrote each event (e.g., `agent:claude`, `agent:codex`, `agent:copilot`, `human:alex`). Required on writes. |
+| **Server URL** | `KG_URL` | `-u, --url` | Defaults to `http://127.0.0.1:8787` (or `"url"` in `.kg/config.json`). Useful in WSL or custom ports. |
+| **Target graph** | `KG_GRAPH` | `-g, --graph` | Overrides `.kg/config.json` and the server's `DEFAULT_GRAPH` (`repo_graphs`). |
+| **Workspace dir** | `KG_DIR` | `--dir` | Target a specific project directory or `.kg/` folder outside `cwd`. |
+| **Skip auto-backup** | `KG_NO_AUTO_BACKUP=1` | `--no-backup` | Skip automatic `.kg/events.jsonl` + `snapshot.json` backup after writes (or set `"auto_backup": false` in `.kg/config.json`). |
+| **Skip auto-update** | `KG_NO_AUTO_UPDATE=1` | `--no-update` | Disable the 60s CLI self-update check against `/cli/version`. |
+| **Docker cache / default graph** | `KG_GRAPHS_DIR`, `DEFAULT_GRAPH` | *(compose env)* | Point Docker's `/data/graphs` bind mount outside the repo or change the server's default graph. |
+
+#### Direct MCP Clients (VS Code / GitHub Copilot / Cursor / Claude Code / opencode)
+
+If a client connects via Streamable HTTP MCP instead of the `kg` CLI, point it at `http://127.0.0.1:8787/mcp`:
 
 **VS Code / GitHub Copilot (`.vscode/mcp.json`):**
 ```json
@@ -162,7 +215,15 @@ If your client prefers direct Streamable HTTP MCP instead of the `kg` CLI, point
 
 - **URL:** `http://127.0.0.1:8787/mcp`
 - **Transport:** Streamable HTTP (`POST`; raw HTTP callers must include `Accept: application/json, text/event-stream`)
-- **MCP write mirroring:** On Windows, the KG system tray automatically mirrors MCP writes into registered `.kg/` folders. On Linux/macOS, run `kg watch` in the background.
+
+#### Caveats When Using Different Harnesses
+
+1. **Localhost-only by design (`127.0.0.1:8787`):** Works for any local IDE/CLI on your machine (including WSL talking to Windows localhost). **Cloud/remote sandboxes** (e.g., remote agent VMs without access to your machine's `127.0.0.1`) will get exit code `3` (`SERVER_UNREACHABLE`) on live calls—they can still read your committed `.kg/snapshot.json` and `.kg/events.jsonl` offline for full context, while writes require your local KG service.
+2. **MCP-only clients do not auto-backup `.kg/`:** Every write through `kg` CLI automatically updates `.kg/events.jsonl` and `.kg/snapshot.json`. If a harness writes exclusively through direct HTTP MCP, keep the **Windows KG tray** running (auto-mirrors registered `.kg/` workspaces) or run **`kg watch`** in the background on Linux/macOS.
+3. **Shell-quoting differences (PowerShell vs. Bash):** Some harnesses execute commands through PowerShell on Windows and Bash on Linux/macOS. For multi-line descriptions, arrays, or batch calls, prefer piping JSON via **`--stdin`** (or `--input -`) instead of complex nested quotes.
+4. **Restart open IDEs & terminals after installing:** Already-open terminals and IDE agent sessions cache `PATH` and skill directories; restart them after running `bootstrap.ps1`, `install-kg-cli.ps1`, or `install-kg.sh`.
+5. **Human-gated operations apply across every harness:** Regardless of whether you use Antigravity, Claude Code, Codex, Copilot, or raw MCP, promoting `Decision` nodes (`npm run approve`), forcing diverged restores (`npm run restore --force`), and wiping graphs (`npm run clear`) are intentionally restricted to the host CLI.
+6. **Non-TTY output behavior:** `kg` automatically switches to single-line compact JSON and JSON `stderr` errors when `stdout` is not a TTY (which covers almost all AI harnesses); pass `--summary` for human/AI-scannable text or `--json` for pretty-printed JSON.
 
 ---
 
