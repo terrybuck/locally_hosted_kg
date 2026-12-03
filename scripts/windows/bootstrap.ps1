@@ -1,19 +1,20 @@
 <#
 .SYNOPSIS
-    One-shot Windows installer and updater for the repo_graphs Knowledge Graph service.
+    One-shot Windows installer and updater for the locally_hosted_kg Knowledge Graph service.
 
 .DESCRIPTION
-    Intended to be run directly via GitHub CLI without manually cloning the repository:
+    Intended to be run directly from PowerShell without manually cloning the repository:
 
-        gh api repos/terrybuck/locally_hosted_kg/contents/scripts/windows/bootstrap.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex
+        irm https://raw.githubusercontent.com/terrybuck/locally_hosted_kg/main/scripts/windows/bootstrap.ps1 | iex
 
     Downloads (or safely updates) the repository into %LOCALAPPDATA%\repo_graphs\repo
-    using your existing `gh` authentication (works with private repos, and falls back
-    to a zipball download if `git` is not installed), installs Start Menu and Windows
-    Startup shortcuts, and launches the system tray controller with `-Build`.
+    using public HTTPS (`git clone` or GitHub archive zipball; also uses authenticated `gh`
+    if installed for private forks), installs Start Menu and Windows Startup shortcuts,
+    launches the system tray controller, and installs `kg` + global skill.
 
     Optional environment variable overrides:
       $env:KG_INSTALL_DIR = "C:\path\to\install"   (default: %LOCALAPPDATA%\repo_graphs\repo)
+      $env:KG_SKILL_DIR   = "C:\path\to\skill"     (default: %USERPROFILE%\.gemini\antigravity\skills\knowledge-graph-cli)
       $env:KG_NO_STARTUP  = "1"                    (skip Windows Startup shortcut)
       $env:KG_NO_LAUNCH   = "1"                    (install only, do not launch tray now)
 #>
@@ -33,16 +34,15 @@ function Install-RepoGraphsKg {
     $noLaunch = ($env:KG_NO_LAUNCH -eq "1" -or $env:KG_NO_LAUNCH -eq "true")
 
     Write-Host ""
-    Write-Host "=== repo_graphs Knowledge Graph - Windows 1-Shot Installer ===" -ForegroundColor Cyan
+    Write-Host "=== locally_hosted_kg Knowledge Graph - Windows 1-Shot Installer ===" -ForegroundColor Cyan
 
-    # 1. Verify GitHub CLI is installed and authenticated
-    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-        throw "GitHub CLI ('gh') was not found on PATH. Install it via: winget install GitHub.cli"
-    }
-
-    $authProc = Start-Process -FilePath "gh" -ArgumentList @("auth", "status") -NoNewWindow -Wait -PassThru
-    if ($authProc.ExitCode -ne 0) {
-        throw "GitHub CLI is not authenticated. Run 'gh auth login' first, then re-run this installer."
+    # 1. Check optional GitHub CLI authentication (not required for public repos, used for private forks if present)
+    $hasGhAuth = $false
+    if (Get-Command gh -ErrorAction SilentlyContinue) {
+        $authProc = Start-Process -FilePath "gh" -ArgumentList @("auth", "status") -NoNewWindow -Wait -PassThru
+        if ($authProc.ExitCode -eq 0) {
+            $hasGhAuth = $true
+        }
     }
 
     # 2. Check Docker availability (warn, do not block installing files/shortcuts)
@@ -57,7 +57,8 @@ function Install-RepoGraphsKg {
         param(
             [string]$TargetDir,
             [string]$RepoSlug,
-            [string]$BranchName
+            [string]$BranchName,
+            [bool]$UseGhAuth
         )
 
         $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("repo_graphs_install_" + [Guid]::NewGuid().ToString("N"))
@@ -68,13 +69,31 @@ function Install-RepoGraphsKg {
         $hadExistingGraphs = $false
 
         try {
-            Write-Host "Downloading $RepoSlug ($BranchName) archive via gh..." -ForegroundColor Cyan
-            # Use cmd.exe redirection to avoid PowerShell 5.1 text-encoding corruption of binary stdout.
-            $dlProc = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
-                -ArgumentList "/d /s /c `"gh api repos/$RepoSlug/zipball/$BranchName > `"$zipPath`"`"" `
-                -NoNewWindow -Wait -PassThru
-            if ($dlProc.ExitCode -ne 0 -or -not (Test-Path $zipPath) -or ((Get-Item $zipPath).Length -eq 0)) {
-                throw "Failed to download repository archive via 'gh api repos/$RepoSlug/zipball/$BranchName'."
+            $downloaded = $false
+            $publicZipUrl = "https://github.com/$RepoSlug/archive/refs/heads/$BranchName.zip"
+            Write-Host "Downloading $RepoSlug ($BranchName) archive..." -ForegroundColor Cyan
+            try {
+                Invoke-WebRequest -Uri $publicZipUrl -OutFile $zipPath -TimeoutSec 60 -UseBasicParsing
+                if ((Test-Path $zipPath) -and ((Get-Item $zipPath).Length -gt 0)) {
+                    $downloaded = $true
+                }
+            } catch {
+                if (Test-Path $zipPath) { Remove-Item -Path $zipPath -Force -ErrorAction SilentlyContinue }
+            }
+
+            if (-not $downloaded -and $UseGhAuth) {
+                Write-Host "Falling back to authenticated gh archive download..." -ForegroundColor Cyan
+                # Use cmd.exe redirection to avoid PowerShell 5.1 text-encoding corruption of binary stdout.
+                $dlProc = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+                    -ArgumentList "/d /s /c `"gh api repos/$RepoSlug/zipball/$BranchName > `"$zipPath`"`"" `
+                    -NoNewWindow -Wait -PassThru
+                if ($dlProc.ExitCode -eq 0 -and (Test-Path $zipPath) -and ((Get-Item $zipPath).Length -gt 0)) {
+                    $downloaded = $true
+                }
+            }
+
+            if (-not $downloaded) {
+                throw "Failed to download repository archive from $publicZipUrl (if $RepoSlug is private, install & authenticate GitHub CLI with 'gh auth login')."
             }
 
             Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
@@ -143,16 +162,25 @@ function Install-RepoGraphsKg {
             if (-not (Test-Path $parentDir)) {
                 New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
             }
-            Write-Host "Cloning $repo into $installDir via gh..." -ForegroundColor Cyan
-            & gh repo clone $repo $installDir
-            if ($LASTEXITCODE -ne 0) {
-                Write-Warning "gh repo clone failed (exit $LASTEXITCODE); falling back to zipball download..."
+            $cloned = $false
+            if ($hasGhAuth) {
+                Write-Host "Cloning $repo into $installDir via gh..." -ForegroundColor Cyan
+                & gh repo clone $repo $installDir
+                if ($LASTEXITCODE -eq 0) { $cloned = $true }
+            } else {
+                $cloneUrl = "https://github.com/$repo.git"
+                Write-Host "Cloning $cloneUrl into $installDir..." -ForegroundColor Cyan
+                & git clone --branch $branch $cloneUrl $installDir
+                if ($LASTEXITCODE -eq 0) { $cloned = $true }
+            }
+            if (-not $cloned) {
+                Write-Warning "git clone failed; falling back to zipball download..."
                 $ErrorActionPreference = "Stop"
-                Install-FromZipball -TargetDir $installDir -RepoSlug $repo -BranchName $branch
+                Install-FromZipball -TargetDir $installDir -RepoSlug $repo -BranchName $branch -UseGhAuth $hasGhAuth
             }
         } else {
             $ErrorActionPreference = "Stop"
-            Install-FromZipball -TargetDir $installDir -RepoSlug $repo -BranchName $branch
+            Install-FromZipball -TargetDir $installDir -RepoSlug $repo -BranchName $branch -UseGhAuth $hasGhAuth
         }
     } finally {
         $ErrorActionPreference = $prevEap
@@ -238,7 +266,12 @@ function Install-RepoGraphsKg {
         }
     }
 
-    $skillPath = Join-Path $env:USERPROFILE ".gemini\antigravity\skills\knowledge-graph-cli\SKILL.md"
+    $skillDir = if (-not [string]::IsNullOrWhiteSpace($env:KG_SKILL_DIR)) {
+        $env:KG_SKILL_DIR
+    } else {
+        Join-Path $env:USERPROFILE ".gemini\antigravity\skills\knowledge-graph-cli"
+    }
+    $skillPath = Join-Path $skillDir "SKILL.md"
     $binDir = Join-Path $env:LOCALAPPDATA "repo_graphs\bin"
 
     Write-Host ""
