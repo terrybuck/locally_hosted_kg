@@ -1,9 +1,11 @@
 import { buildToolArguments, parseArgv, parseJsonInputObject } from "./args.js";
 import {
+  buildAuthHeaders,
   callServerTool,
   fetchCliVersion,
   fetchHealth,
   fetchServerTools,
+  isAuthError,
   type ClientCallOpts,
 } from "./client.js";
 import { resolveCommandSpec } from "./commands.js";
@@ -13,6 +15,7 @@ import {
   KgCliError,
   type CliIo,
   type CommandSpec,
+  type HealthInfo,
   type McpToolInfo,
   type ParsedInvocation,
   type ResolvedWorkspace,
@@ -32,7 +35,20 @@ import {
 } from "./workspace.js";
 
 function makeClientOpts(io: CliIo, parsed: ParsedInvocation): ClientCallOpts {
-  return { fetchImpl: io.fetchImpl, timeoutMs: parsed.global.timeoutMs };
+  return {
+    fetchImpl: io.fetchImpl,
+    timeoutMs: parsed.global.timeoutMs,
+    headers: buildAuthHeaders(parsed.global),
+  };
+}
+
+function assertAuthenticatedHealth(health: HealthInfo): void {
+  if (health.auth_required && health.graphs === undefined) {
+    throw new KgCliError("AUTH_ERROR", "KG server requires Bearer authentication (missing or invalid KG_TOKEN)", {
+      exitCode: 1,
+      hint: "Set KG_TOKEN (or pass --token) matching the server's KG_API_TOKEN. If using a workspace .kg/config.json URL, also set KG_URL or pass --url.",
+    });
+  }
 }
 
 function emitData(io: CliIo, parsed: ParsedInvocation, data: unknown, toolOrCmd?: string): void {
@@ -54,6 +70,15 @@ async function resolveBaseJsonInput(
   return {};
 }
 
+async function fetchOptionalCliVersion(url: string, opts: ClientCallOpts) {
+  try {
+    return await fetchCliVersion(url, opts);
+  } catch (err) {
+    if (isAuthError(err)) throw err;
+    return undefined;
+  }
+}
+
 async function runHealthCommand(
   io: CliIo,
   parsed: ParsedInvocation,
@@ -62,8 +87,9 @@ async function runHealthCommand(
   const opts = makeClientOpts(io, parsed);
   const [health, remoteCli] = await Promise.all([
     fetchHealth(parsed.global.url, opts),
-    fetchCliVersion(parsed.global.url, opts).catch(() => undefined),
+    fetchOptionalCliVersion(parsed.global.url, opts),
   ]);
+  assertAuthenticatedHealth(health);
   const localSha = readLocalScriptSha(io.scriptPath);
   const inSync = remoteCli?.sha256 ? remoteCli.sha256 === localSha : null;
   emitData(

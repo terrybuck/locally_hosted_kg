@@ -131,23 +131,59 @@ function Try-DownloadCliBundle {
     param(
         [string]$Url,
         [string]$DestPath,
-        [int]$TimeoutSec = 3
+        [int]$TimeoutSec = 3,
+        [switch]$SendAuthHeaders
     )
     try {
-        Invoke-WebRequest -Uri $Url -OutFile $DestPath -TimeoutSec $TimeoutSec -UseBasicParsing
+        $reqParams = @{
+            Uri = $Url
+            OutFile = $DestPath
+            TimeoutSec = $TimeoutSec
+            UseBasicParsing = $true
+        }
+        if ($SendAuthHeaders.IsPresent) {
+            $reqParams["MaximumRedirection"] = 0
+            $headers = @{}
+            if (-not [string]::IsNullOrWhiteSpace($env:KG_TOKEN)) {
+                $headers["Authorization"] = "Bearer $($env:KG_TOKEN.Trim())"
+            }
+            if (-not [string]::IsNullOrWhiteSpace($env:KG_CF_ACCESS_CLIENT_ID) -and -not [string]::IsNullOrWhiteSpace($env:KG_CF_ACCESS_CLIENT_SECRET)) {
+                $headers["CF-Access-Client-Id"] = $env:KG_CF_ACCESS_CLIENT_ID.Trim()
+                $headers["CF-Access-Client-Secret"] = $env:KG_CF_ACCESS_CLIENT_SECRET.Trim()
+            }
+            if ($headers.Count -gt 0) {
+                $reqParams["Headers"] = $headers
+            }
+        }
+        Invoke-WebRequest @reqParams
         if ((Test-Path $DestPath) -and ((Get-Item $DestPath).Length -gt 0)) {
             $firstLine = Get-Content -Path $DestPath -TotalCount 1
             if ($firstLine -match '^#!/usr/bin/env node') {
-                return $true
+                return "ok"
             }
         }
     } catch {
-        # Caller handles retries and fallbacks.
+        $statusCode = $null
+        try {
+            if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+                $statusCode = [int]$_.Exception.Response.StatusCode
+            }
+        } catch {
+            # Ignore non-HTTP exceptions
+        }
+        if (Test-Path $DestPath) {
+            Remove-Item -Path $DestPath -Force -ErrorAction SilentlyContinue
+        }
+        if ($SendAuthHeaders.IsPresent -and ($statusCode -in @(301, 302, 303, 307, 308, 401, 403))) {
+            Write-Warning "$Url returned HTTP $statusCode (authentication required or blocked; set KG_TOKEN / KG_CF_ACCESS_* to download from server)."
+            return "auth_failed"
+        }
+        return "retry"
     }
     if (Test-Path $DestPath) {
         Remove-Item -Path $DestPath -Force -ErrorAction SilentlyContinue
     }
-    return $false
+    return "retry"
 }
 
 # Install the global skill first so it is always present even if Docker is still starting.
@@ -163,15 +199,20 @@ $bundleUrl = ($ServerUrl.TrimEnd('/')) + "/cli/kg.mjs"
 
 try {
     # 1. Try running local KG server first so CLI matches the active container
-    if (Try-DownloadCliBundle -Url $bundleUrl -DestPath $tmpFile) {
+    $dlStatus = Try-DownloadCliBundle -Url $bundleUrl -DestPath $tmpFile -SendAuthHeaders
+    if ($dlStatus -eq "ok") {
         $sourceLabel = $bundleUrl
-    } elseif ($WaitSeconds -gt 0) {
+    } elseif ($dlStatus -ne "auth_failed" -and $WaitSeconds -gt 0) {
         Write-Host "Waiting up to ${WaitSeconds}s for KG server at $bundleUrl (Docker may still be building/starting)..." -ForegroundColor Cyan
         $deadline = (Get-Date).AddSeconds($WaitSeconds)
         while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 2
-            if (Try-DownloadCliBundle -Url $bundleUrl -DestPath $tmpFile) {
+            $dlStatus = Try-DownloadCliBundle -Url $bundleUrl -DestPath $tmpFile -SendAuthHeaders
+            if ($dlStatus -eq "ok") {
                 $sourceLabel = $bundleUrl
+                break
+            }
+            if ($dlStatus -eq "auth_failed") {
                 break
             }
         }
@@ -186,7 +227,7 @@ try {
     # 3. Fallback to public GitHub Release asset (no gh required)
     if (-not $sourceLabel) {
         $releaseUrl = "https://github.com/$RepoSlug/releases/latest/download/kg.mjs"
-        if (Try-DownloadCliBundle -Url $releaseUrl -DestPath $tmpFile -TimeoutSec 15) {
+        if ((Try-DownloadCliBundle -Url $releaseUrl -DestPath $tmpFile -TimeoutSec 15) -eq "ok") {
             $sourceLabel = $releaseUrl
         }
     }

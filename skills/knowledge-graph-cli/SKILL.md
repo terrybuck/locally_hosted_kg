@@ -31,9 +31,12 @@ kg health
     `bash scripts/install-kg.sh --wait 180`
   - **Direct from a running local KG server:**
     `mkdir -p ~/.local/bin && curl -fsSL "${KG_URL:-http://127.0.0.1:8787}/cli/kg.mjs" -o ~/.local/bin/kg && chmod +x ~/.local/bin/kg`
+- **If authenticating to a remote/tunneled KG server (e.g. Cloudflare Tunnel):**
+  - Set `KG_URL` (e.g. `https://kg.yourdomain.com`) and `KG_TOKEN` (Bearer token matching server's `KG_API_TOKEN`), plus optional `KG_CF_ACCESS_CLIENT_ID` and `KG_CF_ACCESS_CLIENT_SECRET` if Cloudflare Access Service Tokens are enabled.
+  - Never store `KG_TOKEN` or Cloudflare Access secrets inside `.kg/config.json`.
 - **If `kg health` exits with code `3` (`SERVER_UNREACHABLE`):**
   - The local KG service (`http://127.0.0.1:8787`) is not running or reachable from this environment (e.g., Docker/Windows KG tray is stopped, or you are inside a cloud VM without network access to the user's localhost).
-  - Check whether `KG_URL` should be set, or start the Windows KG tray / `docker compose up -d` if Docker is available locally.
+  - Check whether `KG_URL` / `KG_TOKEN` should be set, or start the Windows KG tray / `docker compose up -d` if Docker is available locally.
   - For read-only offline context, inspect `.kg/snapshot.json` / `.kg/events.jsonl` in the project folder, and let the user know writes require the live KG service.
 
 ## 2. Per-Repo & Local Folder `.kg/` Backups

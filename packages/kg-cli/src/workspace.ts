@@ -136,6 +136,7 @@ export function applyWorkspaceDefaults(
   }
   if (!parsed.global.urlExplicit && workspace.config.url) {
     parsed.global.url = workspace.config.url;
+    parsed.global.urlSource = "workspace";
   }
 }
 

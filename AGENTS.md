@@ -13,7 +13,8 @@ Prefer the self-updating **`kg`** CLI over raw MCP calls or manual JSON editing.
 ```bash
 export KG_ACTOR=agent:antigravity   # or agent:copilot / agent:<name>
 # Optional: export KG_GRAPH=repo_graphs  (defaults to .kg/config.json or the server's default graph)
-# Optional: export KG_URL=http://127.0.0.1:8787
+# Optional: export KG_URL=http://127.0.0.1:8787  (or https://kg.yourdomain.com via Cloudflare Tunnel)
+# Optional: export KG_TOKEN=<bearer-token>       (when server sets KG_API_TOKEN; optional CF Access: KG_CF_ACCESS_CLIENT_ID/SECRET)
 
 kg health                           # verify server, graphs, and CLI sync
 kg brief --summary                  # 1-shot: health + frontier + pending ADRs + audit

@@ -1,14 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fetchGraphBackup, fetchHealth, type ClientCallOpts } from "./client.js";
+import { fetchGraphBackup, fetchHealth, isAuthError, type ClientCallOpts } from "./client.js";
 import { pruneWorkspaceRegistry, readWorkspaceRegistry, resolveRegistryPath } from "./registry.js";
-import type {
-  CliIo,
-  HealthInfo,
-  ParsedInvocation,
-  ResolvedWorkspace,
-  WatchPassResult,
-  WatchWorkspaceResult,
+import {
+  KgCliError,
+  type CliIo,
+  type HealthInfo,
+  type ParsedInvocation,
+  type ResolvedWorkspace,
+  type WatchPassResult,
+  type WatchWorkspaceResult,
 } from "./types.js";
 import {
   classifySyncState,
@@ -66,6 +67,19 @@ function writeAndClassifyWatchResult(
   };
 }
 
+function sameOrigin(urlA: string, urlB: string): boolean {
+  try {
+    return new URL(urlA).origin === new URL(urlB).origin;
+  } catch {
+    return false;
+  }
+}
+
+function scopeWatchClientOpts(targetUrl: string, baseUrl: string, opts: ClientCallOpts): ClientCallOpts {
+  if (sameOrigin(targetUrl, baseUrl)) return opts;
+  return { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs };
+}
+
 async function pullAndWriteWatchedBackup(
   kgDir: string,
   workspace: ResolvedWorkspace,
@@ -74,7 +88,9 @@ async function pullAndWriteWatchedBackup(
 ): Promise<WatchWorkspaceResult> {
   const activeGraph = workspace.config.graph;
   const local = readLocalBackupEvents(workspace);
-  const backup = await fetchGraphBackup(workspace.config.url ?? baseUrl, activeGraph, opts);
+  const targetUrl = workspace.config.url ?? baseUrl;
+  const scopedOpts = scopeWatchClientOpts(targetUrl, baseUrl, opts);
+  const backup = await fetchGraphBackup(targetUrl, activeGraph, scopedOpts);
   const state = classifySyncState(local.lines, splitNonEmptyLines(backup.events_jsonl));
   if (state === "local_ahead" || state === "diverged") {
     return {
@@ -120,6 +136,7 @@ async function syncWorkspaceSafe(
   try {
     return await syncWorkspaceFromServer(kgDir, graph, serverSeqs.get(graph), baseUrl, opts);
   } catch (err) {
+    if (isAuthError(err)) throw err;
     return {
       kg_dir: kgDir,
       graph,
@@ -152,6 +169,12 @@ export async function syncRegisteredWorkspacesOnce(
     return { checked: 0, synced: 0, skipped: 0, errors: 0, workspaces: [] };
   }
   const health = await fetchHealth(parsed.global.url, opts);
+  if (health.auth_required && !Array.isArray(health.graphs)) {
+    throw new KgCliError("AUTH_ERROR", "KG server requires Bearer authentication for kg watch", {
+      exitCode: 1,
+      hint: "Set KG_TOKEN matching the server's KG_API_TOKEN.",
+    });
+  }
   const serverSeqs = extractServerGraphSeqs(health);
   const results: WatchWorkspaceResult[] = [];
   for (const entry of entries) {
