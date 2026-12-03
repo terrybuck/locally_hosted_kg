@@ -41,6 +41,8 @@ With **Docker Desktop** running and **Node.js 22+**, run this single PowerShell 
 irm https://raw.githubusercontent.com/terrybuck/locally_hosted_kg/main/scripts/windows/bootstrap.ps1 | iex
 ```
 
+*(On stock Windows PowerShell 5.1 if you see an SSL/TLS error before the script starts, prefix with `[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;`.)*
+
 What this automatically does:
 1. Installs (or safely updates) a managed copy in `%LOCALAPPDATA%\repo_graphs\repo`.
 2. Builds and starts the Docker stack (`falkordb` + `kg-mcp`).

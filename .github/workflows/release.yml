@@ -25,8 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Prepare release assets
+      - run: npm run lint && npm run test:unit
+      - name: Smoke-test kg.mjs bundle and prepare release assets
         run: |
+          node packages/kg-cli/dist/kg.mjs --version
           mkdir -p release-assets
           cp packages/kg-cli/dist/kg.mjs release-assets/kg.mjs
           (cd release-assets && sha256sum kg.mjs > kg.mjs.sha256)
@@ -34,13 +36,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          TARGET_SHA: ${{ github.sha }}
         run: |
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag '$RELEASE_TAG' (expected semver tag like v0.1.0 or v0.2.0-rc.1)" >&2
+            exit 2
+          fi
+
+          PRERELEASE_FLAG=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            PRERELEASE_FLAG=(--prerelease)
+          fi
+
+          status=0
+          view_err="$(gh release view "$RELEASE_TAG" 2>&1 >/dev/null)" || status=$?
+          if [ "$status" -eq 0 ]; then
             gh release upload "$RELEASE_TAG" release-assets/kg.mjs release-assets/kg.mjs.sha256 --clobber
-          else
+          elif [[ "$view_err" == *"release not found"* ]] || [[ "$view_err" == *"Not Found"* ]]; then
             gh release create "$RELEASE_TAG" \
               release-assets/kg.mjs \
               release-assets/kg.mjs.sha256 \
+              --target "$TARGET_SHA" \
               --title "$RELEASE_TAG" \
-              --generate-notes
+              --generate-notes \
+              "${PRERELEASE_FLAG[@]}"
+          else
+            echo "Failed to inspect release '$RELEASE_TAG': $view_err" >&2
+            exit "$status"
           fi

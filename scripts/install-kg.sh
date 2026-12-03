@@ -4,6 +4,7 @@ set -euo pipefail
 KG_URL="${KG_URL:-http://127.0.0.1:8787}"
 KG_BIN_DIR="${KG_BIN_DIR:-$HOME/.local/bin}"
 KG_REPO="${KG_REPO:-terrybuck/locally_hosted_kg}"
+KG_BRANCH="${KG_BRANCH:-main}"
 KG_SKILL_DIR="${KG_SKILL_DIR:-$HOME/.gemini/antigravity/skills/knowledge-graph-cli}"
 KG_WAIT_SECONDS="${KG_WAIT_SECONDS:-0}"
 KG_SKIP_SKILL="${KG_SKIP_SKILL:-0}"
@@ -38,11 +39,23 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+case "${KG_WAIT_SECONDS}" in
+  ''|*[!0-9]*)
+    echo "[install-kg] --wait / KG_WAIT_SECONDS must be a non-negative integer (got '${KG_WAIT_SECONDS}')" >&2
+    exit 2
+    ;;
+esac
+
 TARGET="${KG_BIN_DIR}/kg"
 TARGET_SKILL="${KG_SKILL_DIR}/SKILL.md"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOCAL_BUNDLE="${SCRIPT_DIR}/../packages/kg-cli/dist/kg.mjs"
-LOCAL_SKILL="${SCRIPT_DIR}/../skills/knowledge-graph-cli/SKILL.md"
+SCRIPT_PATH="${BASH_SOURCE[0]:-$0}"
+LOCAL_BUNDLE=""
+LOCAL_SKILL=""
+if [ -n "${SCRIPT_PATH}" ] && [ -f "${SCRIPT_PATH}" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${SCRIPT_PATH}")" && pwd)"
+  LOCAL_BUNDLE="${SCRIPT_DIR}/../packages/kg-cli/dist/kg.mjs"
+  LOCAL_SKILL="${SCRIPT_DIR}/../skills/knowledge-graph-cli/SKILL.md"
+fi
 
 if [ "${UNINSTALL}" -eq 1 ]; then
   if [ -f "${TARGET}" ]; then
@@ -60,11 +73,25 @@ fi
 
 TMP_FILES=()
 cleanup() {
-  for p in "${TMP_FILES[@]:-}"; do
-    [ -n "${p}" ] && rm -rf "${p}"
-  done
+  if [ "${#TMP_FILES[@]}" -gt 0 ]; then
+    for p in "${TMP_FILES[@]}"; do
+      if [ -n "${p}" ]; then
+        rm -rf "${p}"
+      fi
+    done
+  fi
+  return 0
 }
 trap cleanup EXIT
+
+is_valid_skill_file() {
+  local file="$1"
+  [ -s "${file}" ] || return 1
+  local first_line=""
+  IFS= read -r first_line < "${file}" || true
+  first_line="${first_line%$'\r'}"
+  [ "${first_line}" = "---" ]
+}
 
 install_global_skill() {
   if [ "${KG_SKIP_SKILL}" = "1" ]; then
@@ -76,22 +103,30 @@ install_global_skill() {
   TMP_FILES+=("${tmp_skill}")
   local skill_source=""
 
-  if [ -f "${LOCAL_SKILL}" ]; then
+  if [ -n "${LOCAL_SKILL}" ] && [ -f "${LOCAL_SKILL}" ] && is_valid_skill_file "${LOCAL_SKILL}"; then
     cp "${LOCAL_SKILL}" "${tmp_skill}"
     skill_source="${LOCAL_SKILL}"
-  elif command -v curl >/dev/null 2>&1 && curl -fsSL --max-time 10 "https://raw.githubusercontent.com/${KG_REPO}/main/skills/knowledge-graph-cli/SKILL.md" -o "${tmp_skill}" 2>/dev/null && [ -s "${tmp_skill}" ]; then
-    skill_source="https://raw.githubusercontent.com/${KG_REPO}/main/skills/knowledge-graph-cli/SKILL.md"
-  elif command -v gh >/dev/null 2>&1; then
-    if gh api "repos/${KG_REPO}/contents/skills/knowledge-graph-cli/SKILL.md" -H "Accept:application/vnd.github.raw" >"${tmp_skill}" 2>/dev/null && [ -s "${tmp_skill}" ]; then
-      skill_source="github:${KG_REPO}"
+  fi
+
+  if [ -z "${skill_source}" ] && command -v curl >/dev/null 2>&1; then
+    local raw_skill_url="https://raw.githubusercontent.com/${KG_REPO}/${KG_BRANCH}/skills/knowledge-graph-cli/SKILL.md"
+    if curl -fsSL --max-time 10 "${raw_skill_url}" -o "${tmp_skill}" 2>/dev/null && is_valid_skill_file "${tmp_skill}"; then
+      skill_source="${raw_skill_url}"
+    else
+      rm -f "${tmp_skill}"
     fi
   fi
 
-  local first_line=""
-  IFS= read -r first_line < "${tmp_skill}" || true
-  first_line="${first_line%$'\r'}"
-  if [ -z "${skill_source}" ] || [ "${first_line}" != "---" ]; then
-    echo "[install-kg] Warning: could not locate valid knowledge-graph-cli/SKILL.md; skipping global Antigravity skill install." >&2
+  if [ -z "${skill_source}" ] && command -v gh >/dev/null 2>&1; then
+    if gh api "repos/${KG_REPO}/contents/skills/knowledge-graph-cli/SKILL.md?ref=${KG_BRANCH}" -H "Accept:application/vnd.github.raw" >"${tmp_skill}" 2>/dev/null && is_valid_skill_file "${tmp_skill}"; then
+      skill_source="github:${KG_REPO}"
+    else
+      rm -f "${tmp_skill}"
+    fi
+  fi
+
+  if [ -z "${skill_source}" ]; then
+    echo "[install-kg] Warning: could not locate valid knowledge-graph-cli/SKILL.md; skipping global skill install." >&2
     return
   fi
 
@@ -120,7 +155,7 @@ try_download_bundle() {
   try_download_bundle_url "${KG_URL%/}/cli/kg.mjs" "$1" 3
 }
 
-# Install the global Antigravity skill first so it is present even if the KG server is still starting.
+# Install the global skill first so it is present even if the KG server is still starting.
 install_global_skill
 
 mkdir -p "${KG_BIN_DIR}"
@@ -131,7 +166,7 @@ installed_from=""
 
 if try_download_bundle "${TMP_FILE}"; then
   installed_from="${KG_URL%/}/cli/kg.mjs"
-elif [ "${KG_WAIT_SECONDS}" -gt 0 ] 2>/dev/null; then
+elif [ "${KG_WAIT_SECONDS}" -gt 0 ]; then
   echo "[install-kg] Waiting up to ${KG_WAIT_SECONDS}s for ${KG_URL%/}/cli/kg.mjs..."
   deadline=$(( $(date +%s) + KG_WAIT_SECONDS ))
   while [ "$(date +%s)" -lt "${deadline}" ]; do
@@ -143,7 +178,7 @@ elif [ "${KG_WAIT_SECONDS}" -gt 0 ] 2>/dev/null; then
   done
 fi
 
-if [ -z "${installed_from}" ] && [ -f "${LOCAL_BUNDLE}" ]; then
+if [ -z "${installed_from}" ] && [ -n "${LOCAL_BUNDLE}" ] && [ -f "${LOCAL_BUNDLE}" ]; then
   cp "${LOCAL_BUNDLE}" "${TMP_FILE}"
   installed_from="${LOCAL_BUNDLE}"
 elif [ -z "${installed_from}" ] && try_download_bundle_url "https://github.com/${KG_REPO}/releases/latest/download/kg.mjs" "${TMP_FILE}" 15; then
@@ -151,7 +186,7 @@ elif [ -z "${installed_from}" ] && try_download_bundle_url "https://github.com/$
 elif [ -z "${installed_from}" ] && command -v gh >/dev/null 2>&1; then
   TMP_DIR="$(mktemp -d)"
   TMP_FILES+=("${TMP_DIR}")
-  if gh release download --repo "${KG_REPO}" --pattern kg.mjs --dir "${TMP_DIR}" --clobber >/dev/null 2>&1 && [ -f "${TMP_DIR}/kg.mjs" ]; then
+  if gh release download --repo "${KG_REPO}" --pattern kg.mjs --dir "${TMP_DIR}" --clobber >/dev/null 2>&1 && [ -s "${TMP_DIR}/kg.mjs" ]; then
     cp "${TMP_DIR}/kg.mjs" "${TMP_FILE}"
     installed_from="github:${KG_REPO}"
   fi
@@ -187,5 +222,5 @@ esac
 if command -v node >/dev/null 2>&1; then
   "${TARGET}" --version
 else
-  echo "[install-kg] Warning: Node.js (>=20) is required to run kg." >&2
+  echo "[install-kg] Warning: Node.js (>=22) is required to run kg." >&2
 fi

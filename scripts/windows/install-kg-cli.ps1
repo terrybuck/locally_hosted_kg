@@ -2,14 +2,14 @@
 .SYNOPSIS
     Installs the self-updating `kg` CLI (`kg.mjs`, `kg.cmd`, POSIX `kg` shim) into
     %LOCALAPPDATA%\repo_graphs\bin, adds it to User PATH, and installs the global
-    Antigravity `knowledge-graph-cli` skill.
+    `knowledge-graph-cli` skill.
 
 .PARAMETER WaitSeconds
     Optional maximum seconds to wait/poll for $ServerUrl/cli/kg.mjs while Docker
     builds or starts the KG container (default: 0).
 
 .PARAMETER SkipSkill
-    Skip installing (or uninstalling) the global Antigravity skill at
+    Skip installing (or uninstalling) the global skill at
     %USERPROFILE%\.gemini\antigravity\skills\knowledge-graph-cli\SKILL.md.
 
 .EXAMPLE
@@ -21,9 +21,10 @@
 [CmdletBinding()]
 param(
     [string]$BinDir = (Join-Path $env:LOCALAPPDATA "repo_graphs\bin"),
-    [string]$ServerUrl = $(if ($env:KG_URL) { $env:KG_URL } else { "http://127.0.0.1:8787" }),
-    [string]$RepoSlug = $(if ($env:KG_REPO) { $env:KG_REPO } else { "terrybuck/locally_hosted_kg" }),
-    [string]$SkillDir = $(if ($env:KG_SKILL_DIR) { $env:KG_SKILL_DIR } else { Join-Path $env:USERPROFILE ".gemini\antigravity\skills\knowledge-graph-cli" }),
+    [string]$ServerUrl = $(if (-not [string]::IsNullOrWhiteSpace($env:KG_URL)) { $env:KG_URL.Trim() } else { "http://127.0.0.1:8787" }),
+    [string]$RepoSlug = $(if (-not [string]::IsNullOrWhiteSpace($env:KG_REPO)) { $env:KG_REPO.Trim() } else { "terrybuck/locally_hosted_kg" }),
+    [string]$Branch = $(if (-not [string]::IsNullOrWhiteSpace($env:KG_BRANCH)) { $env:KG_BRANCH.Trim() } else { "main" }),
+    [string]$SkillDir = $(if (-not [string]::IsNullOrWhiteSpace($env:KG_SKILL_DIR)) { $env:KG_SKILL_DIR.Trim() } else { Join-Path $env:USERPROFILE ".gemini\antigravity\skills\knowledge-graph-cli" }),
     [int]$WaitSeconds = 0,
     [switch]$SkipSkill,
     [switch]$Uninstall
@@ -31,6 +32,12 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+# Enable TLS 1.2 on Windows PowerShell 5.1 (GitHub rejects TLS 1.0/1.1) and avoid slow PS 5.1 progress bars.
+if ($PSVersionTable.PSVersion.Major -lt 6 -and ([int][Net.ServicePointManager]::SecurityProtocol -ne 0)) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+}
+$ProgressPreference = "SilentlyContinue"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
@@ -46,12 +53,12 @@ if ($Uninstall.IsPresent) {
     foreach ($f in @($TargetMjs, $TargetCmd, $TargetSh)) {
         if (Test-Path $f) {
             Remove-Item -Path $f -Force
-            Write-Host "Removed $f"
+            Write-Host "Removed: $f"
         }
     }
     if (-not $SkipSkill.IsPresent -and (Test-Path $TargetSkill)) {
         Remove-Item -Path $TargetSkill -Force
-        Write-Host "Removed $TargetSkill"
+        Write-Host "Removed: $TargetSkill"
         $remaining = @(Get-ChildItem -Path $SkillDir -Force -ErrorAction SilentlyContinue)
         if ($remaining.Count -eq 0) {
             Remove-Item -Path $SkillDir -Force -ErrorAction SilentlyContinue
@@ -69,28 +76,38 @@ function Install-GlobalAntigravitySkill {
     $skillSource = $null
 
     if (Test-Path $LocalSkill) {
-        $skillContent = [System.IO.File]::ReadAllText($LocalSkill, $Utf8NoBom)
-        $skillSource = $LocalSkill
-    } else {
-        $rawSkillUrl = "https://raw.githubusercontent.com/$RepoSlug/main/skills/knowledge-graph-cli/SKILL.md"
+        $candidate = [System.IO.File]::ReadAllText($LocalSkill, $Utf8NoBom)
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and ($candidate.TrimStart() -match '^---')) {
+            $skillContent = $candidate
+            $skillSource = $LocalSkill
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($skillContent)) {
+        $rawSkillUrl = "https://raw.githubusercontent.com/$RepoSlug/$Branch/skills/knowledge-graph-cli/SKILL.md"
         $tmpSkill = Join-Path ([System.IO.Path]::GetTempPath()) ("kg_skill_" + [Guid]::NewGuid().ToString("N") + ".md")
         try {
             try {
                 Invoke-WebRequest -Uri $rawSkillUrl -OutFile $tmpSkill -TimeoutSec 10 -UseBasicParsing
                 if ((Test-Path $tmpSkill) -and ((Get-Item $tmpSkill).Length -gt 0)) {
-                    $skillContent = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
-                    $skillSource = $rawSkillUrl
+                    $candidate = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
+                    if (-not [string]::IsNullOrWhiteSpace($candidate) -and ($candidate.TrimStart() -match '^---')) {
+                        $skillContent = $candidate
+                        $skillSource = $rawSkillUrl
+                    }
                 }
             } catch {
                 if (Test-Path $tmpSkill) { Remove-Item -Path $tmpSkill -Force -ErrorAction SilentlyContinue }
             }
             if ([string]::IsNullOrWhiteSpace($skillContent) -and (Get-Command gh -ErrorAction SilentlyContinue)) {
                 $dlProc = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
-                    -ArgumentList "/d /s /c `"gh api repos/$RepoSlug/contents/skills/knowledge-graph-cli/SKILL.md -H Accept:application/vnd.github.raw > `"$tmpSkill`"`"" `
+                    -ArgumentList "/d /s /c `"gh api repos/$RepoSlug/contents/skills/knowledge-graph-cli/SKILL.md?ref=$Branch -H Accept:application/vnd.github.raw > `"$tmpSkill`"`"" `
                     -NoNewWindow -Wait -PassThru
                 if ($dlProc.ExitCode -eq 0 -and (Test-Path $tmpSkill) -and ((Get-Item $tmpSkill).Length -gt 0)) {
-                    $skillContent = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
-                    $skillSource = "github:$RepoSlug"
+                    $candidate = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
+                    if (-not [string]::IsNullOrWhiteSpace($candidate) -and ($candidate.TrimStart() -match '^---')) {
+                        $skillContent = $candidate
+                        $skillSource = "github:$RepoSlug"
+                    }
                 }
             }
         } finally {
@@ -98,8 +115,8 @@ function Install-GlobalAntigravitySkill {
         }
     }
 
-    if ([string]::IsNullOrWhiteSpace($skillContent) -or ($skillContent.TrimStart() -notmatch '^---')) {
-        Write-Warning "Could not locate valid knowledge-graph-cli/SKILL.md; skipping global Antigravity skill install."
+    if ([string]::IsNullOrWhiteSpace($skillContent)) {
+        Write-Warning "Could not locate valid knowledge-graph-cli/SKILL.md; skipping global skill install."
         return
     }
 
@@ -133,7 +150,7 @@ function Try-DownloadCliBundle {
     return $false
 }
 
-# Install the global Antigravity skill first so it is always present even if Docker is still starting.
+# Install the global skill first so it is always present even if Docker is still starting.
 Install-GlobalAntigravitySkill
 
 if (-not (Test-Path $BinDir)) {
@@ -178,14 +195,18 @@ try {
     if (-not $sourceLabel -and (Get-Command gh -ErrorAction SilentlyContinue)) {
         $ghTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("kg_gh_" + [Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $ghTmp -Force | Out-Null
+        $prevGhEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         try {
             & gh release download --repo $RepoSlug --pattern kg.mjs --dir $ghTmp --clobber 2>$null
+            $ghExit = $LASTEXITCODE
             $ghFile = Join-Path $ghTmp "kg.mjs"
-            if ($LASTEXITCODE -eq 0 -and (Test-Path $ghFile)) {
+            if ($ghExit -eq 0 -and (Test-Path $ghFile) -and ((Get-Item $ghFile).Length -gt 0)) {
                 Copy-Item -Path $ghFile -Destination $tmpFile -Force
                 $sourceLabel = "github:$RepoSlug"
             }
         } finally {
+            $ErrorActionPreference = $prevGhEap
             Remove-Item -Path $ghTmp -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
@@ -222,7 +243,7 @@ $alreadyOnPath = @($entries | Where-Object { $_.TrimEnd('\').ToLowerInvariant() 
 if ($alreadyOnPath.Count -eq 0) {
     $newUserPath = if ($userPath) { "$userPath;$BinDir" } else { $BinDir }
     [Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
-    Write-Host "Added $BinDir to User PATH (restart terminals / Antigravity to pick up 'kg')." -ForegroundColor Yellow
+    Write-Host "Added $BinDir to User PATH (restart terminals / IDE to pick up 'kg')." -ForegroundColor Yellow
 }
 
 if ($env:Path -notlike "*$BinDir*") {
@@ -233,5 +254,5 @@ Write-Host "Installed kg CLI : $TargetCmd (from $sourceLabel)" -ForegroundColor 
 if (Get-Command node -ErrorAction SilentlyContinue) {
     & node $TargetMjs --version
 } else {
-    Write-Warning "Node.js (>=20) was not found on PATH. Install Node.js (winget install OpenJS.NodeJS.LTS) to run 'kg'."
+    Write-Warning "Node.js (>=22) was not found on PATH. Install Node.js (winget install OpenJS.NodeJS.LTS) to run 'kg'."
 }
