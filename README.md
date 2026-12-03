@@ -18,7 +18,7 @@ Install these before starting:
 | **Docker** (Docker Desktop on Windows/macOS, or Docker Engine + `docker compose` plugin on Linux) | Running FalkorDB + KG MCP server | Must be running before starting the service. |
 | **Node.js 22+** (`node` & `npm`) | Running the `kg` CLI and host admin commands (`npm run approve`, `npm run restore`, etc.) | `kg` is a zero-dependency single-file ESM bundle—no `npm install` needed to use `kg`. |
 | **Git** | Cloning the repo and versioning `.kg/` alongside project code | Optional on Windows 1-shot install (falls back to zipball). |
-| **GitHub CLI (`gh`)** *(optional)* | Windows 1-shot bootstrap (`bootstrap.ps1`) and `kg update --source github` fallback | Authenticate once with `gh auth login`. Not needed if you use `git clone`. |
+| **GitHub CLI (`gh`)** *(optional)* | Private forks or `kg update --source github` fallback | Not required for installing or using the public `locally_hosted_kg` repo. |
 
 **Localhost ports used (strictly bound to `127.0.0.1` — never exposed to your LAN):**
 - `127.0.0.1:8787` — KG Streamable HTTP MCP server + `kg` CLI bundle & sync endpoints
@@ -35,10 +35,10 @@ Choose your OS below.
 
 #### Option A — Windows 1-Shot Install (Recommended on Windows)
 
-With **Docker Desktop** running, **Node.js 22+**, and an authenticated **GitHub CLI** (`gh auth login`), run this single PowerShell command (no manual clone required):
+With **Docker Desktop** running and **Node.js 22+**, run this single PowerShell command (no manual clone or `gh` CLI required):
 
 ```powershell
-gh api repos/terrybuck/locally_hosted_kg/contents/scripts/windows/bootstrap.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex
+irm https://raw.githubusercontent.com/terrybuck/locally_hosted_kg/main/scripts/windows/bootstrap.ps1 | iex
 ```
 
 What this automatically does:
@@ -169,7 +169,7 @@ cp skills/kg-ingest/SKILL.md "$HOME/.claude/skills/kg-ingest/SKILL.md"
 ```powershell
 # Windows — redirect the skill install during 1-shot bootstrap (e.g., for Claude Code or Codex)
 $env:KG_SKILL_DIR = "$env:USERPROFILE\.claude\skills\knowledge-graph-cli"
-gh api repos/terrybuck/locally_hosted_kg/contents/scripts/windows/bootstrap.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex
+irm https://raw.githubusercontent.com/terrybuck/locally_hosted_kg/main/scripts/windows/bootstrap.ps1 | iex
 
 # Or from a local checkout with explicit flags (-SkillDir or -SkipSkill)
 powershell -ExecutionPolicy Bypass -File scripts\windows\install-kg-cli.ps1 -SkillDir "$env:USERPROFILE\.codex\skills\knowledge-graph-cli"

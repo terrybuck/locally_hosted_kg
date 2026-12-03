@@ -79,6 +79,8 @@ install_global_skill() {
   if [ -f "${LOCAL_SKILL}" ]; then
     cp "${LOCAL_SKILL}" "${tmp_skill}"
     skill_source="${LOCAL_SKILL}"
+  elif command -v curl >/dev/null 2>&1 && curl -fsSL --max-time 10 "https://raw.githubusercontent.com/${KG_REPO}/main/skills/knowledge-graph-cli/SKILL.md" -o "${tmp_skill}" 2>/dev/null && [ -s "${tmp_skill}" ]; then
+    skill_source="https://raw.githubusercontent.com/${KG_REPO}/main/skills/knowledge-graph-cli/SKILL.md"
   elif command -v gh >/dev/null 2>&1; then
     if gh api "repos/${KG_REPO}/contents/skills/knowledge-graph-cli/SKILL.md" -H "Accept:application/vnd.github.raw" >"${tmp_skill}" 2>/dev/null && [ -s "${tmp_skill}" ]; then
       skill_source="github:${KG_REPO}"
@@ -98,9 +100,11 @@ install_global_skill() {
   echo "[install-kg] Installed skill ${TARGET_SKILL} (from ${skill_source})"
 }
 
-try_download_bundle() {
-  local dest="$1"
-  if command -v curl >/dev/null 2>&1 && curl -fsSL --max-time 3 "${KG_URL%/}/cli/kg.mjs" -o "${dest}" 2>/dev/null; then
+try_download_bundle_url() {
+  local url="$1"
+  local dest="$2"
+  local timeout="${3:-3}"
+  if command -v curl >/dev/null 2>&1 && curl -fsSL --max-time "${timeout}" "${url}" -o "${dest}" 2>/dev/null; then
     local first_line=""
     IFS= read -r first_line < "${dest}" || true
     first_line="${first_line%$'\r'}"
@@ -110,6 +114,10 @@ try_download_bundle() {
   fi
   rm -f "${dest}"
   return 1
+}
+
+try_download_bundle() {
+  try_download_bundle_url "${KG_URL%/}/cli/kg.mjs" "$1" 3
 }
 
 # Install the global Antigravity skill first so it is present even if the KG server is still starting.
@@ -138,6 +146,8 @@ fi
 if [ -z "${installed_from}" ] && [ -f "${LOCAL_BUNDLE}" ]; then
   cp "${LOCAL_BUNDLE}" "${TMP_FILE}"
   installed_from="${LOCAL_BUNDLE}"
+elif [ -z "${installed_from}" ] && try_download_bundle_url "https://github.com/${KG_REPO}/releases/latest/download/kg.mjs" "${TMP_FILE}" 15; then
+  installed_from="https://github.com/${KG_REPO}/releases/latest/download/kg.mjs"
 elif [ -z "${installed_from}" ] && command -v gh >/dev/null 2>&1; then
   TMP_DIR="$(mktemp -d)"
   TMP_FILES+=("${TMP_DIR}")
@@ -150,7 +160,7 @@ fi
 if [ -z "${installed_from}" ]; then
   echo "[install-kg] Could not obtain kg.mjs." >&2
   echo "  - Start the KG server (docker compose up -d) so ${KG_URL%/}/cli/kg.mjs is reachable, or" >&2
-  echo "  - Run 'npm run build' in repo_graphs first." >&2
+  echo "  - Run 'npm run build' in locally_hosted_kg first." >&2
   exit 1
 fi
 

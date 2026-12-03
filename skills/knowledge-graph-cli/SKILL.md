@@ -23,8 +23,8 @@ kg health
 ```
 
 - **If `kg` is not installed yet:**
-  - **Windows (1-shot tray + CLI + global skill — requires Docker Desktop, Node.js 22+, and `gh auth login`):**
-    `gh api repos/terrybuck/locally_hosted_kg/contents/scripts/windows/bootstrap.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex`
+  - **Windows (1-shot tray + CLI + global skill — requires Docker Desktop & Node.js 22+):**
+    `irm https://raw.githubusercontent.com/terrybuck/locally_hosted_kg/main/scripts/windows/bootstrap.ps1 | iex`
   - **Windows (from local checkout, e.g. `%LOCALAPPDATA%\repo_graphs\repo`):**
     `powershell -ExecutionPolicy Bypass -File scripts\windows\install-kg-cli.ps1`
   - **Linux / macOS / WSL (from local `locally_hosted_kg` checkout):**

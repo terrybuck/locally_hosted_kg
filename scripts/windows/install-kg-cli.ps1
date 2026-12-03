@@ -71,15 +71,27 @@ function Install-GlobalAntigravitySkill {
     if (Test-Path $LocalSkill) {
         $skillContent = [System.IO.File]::ReadAllText($LocalSkill, $Utf8NoBom)
         $skillSource = $LocalSkill
-    } elseif (Get-Command gh -ErrorAction SilentlyContinue) {
+    } else {
+        $rawSkillUrl = "https://raw.githubusercontent.com/$RepoSlug/main/skills/knowledge-graph-cli/SKILL.md"
         $tmpSkill = Join-Path ([System.IO.Path]::GetTempPath()) ("kg_skill_" + [Guid]::NewGuid().ToString("N") + ".md")
         try {
-            $dlProc = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
-                -ArgumentList "/d /s /c `"gh api repos/$RepoSlug/contents/skills/knowledge-graph-cli/SKILL.md -H Accept:application/vnd.github.raw > `"$tmpSkill`"`"" `
-                -NoNewWindow -Wait -PassThru
-            if ($dlProc.ExitCode -eq 0 -and (Test-Path $tmpSkill) -and ((Get-Item $tmpSkill).Length -gt 0)) {
-                $skillContent = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
-                $skillSource = "github:$RepoSlug"
+            try {
+                Invoke-WebRequest -Uri $rawSkillUrl -OutFile $tmpSkill -TimeoutSec 10 -UseBasicParsing
+                if ((Test-Path $tmpSkill) -and ((Get-Item $tmpSkill).Length -gt 0)) {
+                    $skillContent = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
+                    $skillSource = $rawSkillUrl
+                }
+            } catch {
+                if (Test-Path $tmpSkill) { Remove-Item -Path $tmpSkill -Force -ErrorAction SilentlyContinue }
+            }
+            if ([string]::IsNullOrWhiteSpace($skillContent) -and (Get-Command gh -ErrorAction SilentlyContinue)) {
+                $dlProc = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" `
+                    -ArgumentList "/d /s /c `"gh api repos/$RepoSlug/contents/skills/knowledge-graph-cli/SKILL.md -H Accept:application/vnd.github.raw > `"$tmpSkill`"`"" `
+                    -NoNewWindow -Wait -PassThru
+                if ($dlProc.ExitCode -eq 0 -and (Test-Path $tmpSkill) -and ((Get-Item $tmpSkill).Length -gt 0)) {
+                    $skillContent = [System.IO.File]::ReadAllText($tmpSkill, $Utf8NoBom)
+                    $skillSource = "github:$RepoSlug"
+                }
             }
         } finally {
             if (Test-Path $tmpSkill) { Remove-Item -Path $tmpSkill -Force -ErrorAction SilentlyContinue }
@@ -101,10 +113,11 @@ function Install-GlobalAntigravitySkill {
 function Try-DownloadCliBundle {
     param(
         [string]$Url,
-        [string]$DestPath
+        [string]$DestPath,
+        [int]$TimeoutSec = 3
     )
     try {
-        Invoke-WebRequest -Uri $Url -OutFile $DestPath -TimeoutSec 3 -UseBasicParsing
+        Invoke-WebRequest -Uri $Url -OutFile $DestPath -TimeoutSec $TimeoutSec -UseBasicParsing
         if ((Test-Path $DestPath) -and ((Get-Item $DestPath).Length -gt 0)) {
             $firstLine = Get-Content -Path $DestPath -TotalCount 1
             if ($firstLine -match '^#!/usr/bin/env node') {
@@ -153,7 +166,15 @@ try {
         $sourceLabel = $LocalBundle
     }
 
-    # 3. Fallback to GitHub Release asset via gh CLI
+    # 3. Fallback to public GitHub Release asset (no gh required)
+    if (-not $sourceLabel) {
+        $releaseUrl = "https://github.com/$RepoSlug/releases/latest/download/kg.mjs"
+        if (Try-DownloadCliBundle -Url $releaseUrl -DestPath $tmpFile -TimeoutSec 15) {
+            $sourceLabel = $releaseUrl
+        }
+    }
+
+    # 4. Fallback to GitHub Release asset via gh CLI (supports private forks)
     if (-not $sourceLabel -and (Get-Command gh -ErrorAction SilentlyContinue)) {
         $ghTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("kg_gh_" + [Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $ghTmp -Force | Out-Null
