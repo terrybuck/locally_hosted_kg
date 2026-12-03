@@ -4,6 +4,7 @@ export type CliErrorCode =
   | "USAGE_ERROR"
   | "VALIDATION_ERROR"
   | "SERVER_UNREACHABLE"
+  | "AUTH_ERROR"
   | "GUARDRAIL_ERROR"
   | "TOOL_ERROR"
   | "UPDATE_ERROR"
@@ -64,6 +65,9 @@ export interface CommandSpec {
 export interface GlobalOpts {
   url: string;
   urlExplicit: boolean;
+  token?: string;
+  cfAccessClientId?: string;
+  cfAccessClientSecret?: string;
   graph?: string;
   actor?: string;
   rationale?: string;
@@ -96,6 +100,7 @@ export interface CliVersionInfo {
 
 export interface HealthInfo {
   status: string;
+  auth_required?: boolean;
   default_graph?: string;
   graphs?: unknown[];
   cli_version?: string;

@@ -135,15 +135,20 @@ install_global_skill() {
   echo "[install-kg] Installed skill ${TARGET_SKILL} (from ${skill_source})"
 }
 
+is_valid_bundle_file() {
+  local dest="$1"
+  local first_line=""
+  IFS= read -r first_line < "${dest}" || true
+  first_line="${first_line%$'\r'}"
+  [ -s "${dest}" ] && [[ "${first_line}" == "#!/usr/bin/env node"* ]]
+}
+
 try_download_bundle_url() {
   local url="$1"
   local dest="$2"
   local timeout="${3:-3}"
   if command -v curl >/dev/null 2>&1 && curl -fsSL --max-time "${timeout}" "${url}" -o "${dest}" 2>/dev/null; then
-    local first_line=""
-    IFS= read -r first_line < "${dest}" || true
-    first_line="${first_line%$'\r'}"
-    if [ -s "${dest}" ] && [[ "${first_line}" == "#!/usr/bin/env node"* ]]; then
+    if is_valid_bundle_file "${dest}"; then
       return 0
     fi
   fi
@@ -151,8 +156,37 @@ try_download_bundle_url() {
   return 1
 }
 
-try_download_bundle() {
-  try_download_bundle_url "${KG_URL%/}/cli/kg.mjs" "$1" 3
+try_download_kg_server_bundle() {
+  local dest="$1"
+  local url="${KG_URL%/}/cli/kg.mjs"
+  if ! command -v curl >/dev/null 2>&1; then
+    return 1
+  fi
+  local cfg=""
+  if [ -n "${KG_TOKEN:-}" ]; then
+    cfg="${cfg}header = \"Authorization: Bearer ${KG_TOKEN}\"\n"
+  fi
+  if [ -n "${KG_CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${KG_CF_ACCESS_CLIENT_SECRET:-}" ]; then
+    cfg="${cfg}header = \"CF-Access-Client-Id: ${KG_CF_ACCESS_CLIENT_ID}\"\n"
+    cfg="${cfg}header = \"CF-Access-Client-Secret: ${KG_CF_ACCESS_CLIENT_SECRET}\"\n"
+  fi
+  local http_code="000"
+  if [ -n "${cfg}" ]; then
+    http_code="$(printf '%b' "${cfg}" | curl -sS --max-time 3 --config - -w '%{http_code}' "${url}" -o "${dest}" 2>/dev/null || echo "000")"
+  else
+    http_code="$(curl -sS --max-time 3 -w '%{http_code}' "${url}" -o "${dest}" 2>/dev/null || echo "000")"
+  fi
+  if [ "${http_code}" = "200" ] && is_valid_bundle_file "${dest}"; then
+    return 0
+  fi
+  rm -f "${dest}"
+  case "${http_code}" in
+    301|302|303|307|308|401|403)
+      echo "[install-kg] Warning: ${url} returned HTTP ${http_code} (authentication required or blocked; set KG_TOKEN / KG_CF_ACCESS_* to download from server)." >&2
+      return 2
+      ;;
+  esac
+  return 1
 }
 
 # Install the global skill first so it is present even if the KG server is still starting.
@@ -164,15 +198,21 @@ TMP_FILES+=("${TMP_FILE}")
 
 installed_from=""
 
-if try_download_bundle "${TMP_FILE}"; then
+dl_rc=0
+try_download_kg_server_bundle "${TMP_FILE}" || dl_rc=$?
+if [ "${dl_rc}" -eq 0 ]; then
   installed_from="${KG_URL%/}/cli/kg.mjs"
-elif [ "${KG_WAIT_SECONDS}" -gt 0 ]; then
+elif [ "${dl_rc}" -ne 2 ] && [ "${KG_WAIT_SECONDS}" -gt 0 ]; then
   echo "[install-kg] Waiting up to ${KG_WAIT_SECONDS}s for ${KG_URL%/}/cli/kg.mjs..."
   deadline=$(( $(date +%s) + KG_WAIT_SECONDS ))
   while [ "$(date +%s)" -lt "${deadline}" ]; do
     sleep 2
-    if try_download_bundle "${TMP_FILE}"; then
+    dl_rc=0
+    try_download_kg_server_bundle "${TMP_FILE}" || dl_rc=$?
+    if [ "${dl_rc}" -eq 0 ]; then
       installed_from="${KG_URL%/}/cli/kg.mjs"
+      break
+    elif [ "${dl_rc}" -eq 2 ]; then
       break
     fi
   done

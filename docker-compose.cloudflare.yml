@@ -1,0 +1,29 @@
+# Optional Docker Compose overlay to expose ONLY kg-mcp (port 8787) through an
+# outbound-only Cloudflare Tunnel. FalkorDB (6379) and its Browser UI (3000)
+# remain strictly bound to 127.0.0.1 and are never published to the internet.
+#
+# Usage:
+#   1. Copy .env.example to .env and set BOTH KG_API_TOKEN and CLOUDFLARE_TUNNEL_TOKEN
+#   2. In Cloudflare Zero Trust -> Networks -> Tunnels, point your public hostname
+#      (e.g. https://kg.yourdomain.com) to Service URL: http://kg-mcp:8787
+#   3. Start:
+#      docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --build
+#
+# See docs/CLOUDFLARE_TUNNEL.md for full setup instructions.
+
+services:
+  kg-mcp:
+    environment:
+      # Require a non-empty Bearer token whenever the Cloudflare Tunnel overlay is enabled.
+      KG_API_TOKEN: "${KG_API_TOKEN:?Set KG_API_TOKEN in .env before starting the Cloudflare Tunnel}"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: repo-graphs-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    depends_on:
+      kg-mcp:
+        condition: service_healthy
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}"

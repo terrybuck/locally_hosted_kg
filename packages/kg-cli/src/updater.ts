@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { downloadCliBundle, fetchCliVersion } from "./client.js";
+import { buildAuthHeaders, downloadCliBundle, fetchCliVersion } from "./client.js";
 import { KgCliError, type CliIo, type ParsedInvocation } from "./types.js";
 import {
   AUTO_UPDATE_TIMEOUT_MS,
@@ -113,11 +113,12 @@ function shouldSkipAutoUpdate(io: CliIo, parsed: ParsedInvocation): boolean {
   return !parsed.command || SKIP_AUTO_UPDATE_COMMANDS.has(parsed.command);
 }
 
-async function fetchServerUpdateCandidate(io: CliIo, url: string) {
+async function fetchServerUpdateCandidate(io: CliIo, parsed: ParsedInvocation) {
   try {
-    return await fetchCliVersion(url, {
+    return await fetchCliVersion(parsed.global.url, {
       fetchImpl: io.fetchImpl,
       timeoutMs: AUTO_UPDATE_TIMEOUT_MS,
+      headers: buildAuthHeaders(parsed.global),
     });
   } catch {
     return undefined;
@@ -136,7 +137,7 @@ export async function maybeAutoUpdate(
     return undefined;
   }
 
-  const remote = await fetchServerUpdateCandidate(io, parsed.global.url);
+  const remote = await fetchServerUpdateCandidate(io, parsed);
   writeUpdateCache(cachePath, io.now(), parsed.global.url);
   const localSha = readLocalScriptSha(io.scriptPath);
   if (!remote || !localSha || remote.sha256 === localSha) return undefined;
@@ -144,6 +145,7 @@ export async function maybeAutoUpdate(
   const bundle = await downloadCliBundle(parsed.global.url, {
     fetchImpl: io.fetchImpl,
     timeoutMs: parsed.global.timeoutMs,
+    headers: buildAuthHeaders(parsed.global),
   });
   const verifiedSha = validateBundleBytes(bundle.bytes, remote.sha256);
   atomicWriteExecutable(io.scriptPath, bundle.bytes);
@@ -160,16 +162,20 @@ interface UpdateCandidate {
 
 async function resolveServerCandidate(
   io: CliIo,
-  url: string,
-  timeoutMs: number,
+  parsed: ParsedInvocation,
   download: boolean,
 ): Promise<UpdateCandidate | undefined> {
-  const info = await fetchCliVersion(url, { fetchImpl: io.fetchImpl, timeoutMs });
+  const opts = {
+    fetchImpl: io.fetchImpl,
+    timeoutMs: parsed.global.timeoutMs,
+    headers: buildAuthHeaders(parsed.global),
+  };
+  const info = await fetchCliVersion(parsed.global.url, opts);
   if (!info) return undefined;
   if (!download) {
     return { source: "server", version: info.version, sha256: info.sha256 };
   }
-  const bundle = await downloadCliBundle(url, { fetchImpl: io.fetchImpl, timeoutMs });
+  const bundle = await downloadCliBundle(parsed.global.url, opts);
   const verifiedSha = validateBundleBytes(bundle.bytes, info.sha256);
   return { source: "server", version: info.version, sha256: verifiedSha, bytes: bundle.bytes };
 }
@@ -210,7 +216,7 @@ async function resolveAutoCandidate(
   download: boolean,
 ): Promise<UpdateCandidate> {
   try {
-    const serverCand = await resolveServerCandidate(io, parsed.global.url, parsed.global.timeoutMs, download);
+    const serverCand = await resolveServerCandidate(io, parsed, download);
     if (serverCand) return serverCand;
   } catch {
     // Fall through to GitHub release source when local server is unavailable.
@@ -227,7 +233,7 @@ async function resolveUpdateCandidate(
   const repo = typeof parsed.flags.repo === "string" ? parsed.flags.repo : DEFAULT_GITHUB_REPO;
   if (source === "github") return resolveGithubCandidate(io, repo);
   if (source !== "server") return resolveAutoCandidate(io, parsed, repo, !checkOnly);
-  const serverCand = await resolveServerCandidate(io, parsed.global.url, parsed.global.timeoutMs, !checkOnly);
+  const serverCand = await resolveServerCandidate(io, parsed, !checkOnly);
   if (serverCand) return serverCand;
   throw new KgCliError("UPDATE_ERROR", `KG server at ${parsed.global.url} does not expose /cli/version`);
 }

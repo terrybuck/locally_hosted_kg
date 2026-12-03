@@ -32,6 +32,7 @@ services:
       FALKORDB_URL: "redis://falkordb:6379"
       GRAPHS_DIR: "/data/graphs"
       DEFAULT_GRAPH: "${DEFAULT_GRAPH:-repo_graphs}"
+      KG_API_TOKEN: "${KG_API_TOKEN:-}"
     volumes:
       - "${KG_GRAPHS_DIR:-./graphs}:/data/graphs"
     healthcheck:

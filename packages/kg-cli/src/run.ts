@@ -1,5 +1,6 @@
 import { buildToolArguments, parseArgv, parseJsonInputObject } from "./args.js";
 import {
+  buildAuthHeaders,
   callServerTool,
   fetchCliVersion,
   fetchHealth,
@@ -32,7 +33,11 @@ import {
 } from "./workspace.js";
 
 function makeClientOpts(io: CliIo, parsed: ParsedInvocation): ClientCallOpts {
-  return { fetchImpl: io.fetchImpl, timeoutMs: parsed.global.timeoutMs };
+  return {
+    fetchImpl: io.fetchImpl,
+    timeoutMs: parsed.global.timeoutMs,
+    headers: buildAuthHeaders(parsed.global),
+  };
 }
 
 function emitData(io: CliIo, parsed: ParsedInvocation, data: unknown, toolOrCmd?: string): void {

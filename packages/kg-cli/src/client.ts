@@ -7,9 +7,28 @@ import {
   type McpToolInfo,
 } from "./types.js";
 
+export interface AuthHeaderSource {
+  token?: string;
+  cfAccessClientId?: string;
+  cfAccessClientSecret?: string;
+}
+
 export interface ClientCallOpts {
   fetchImpl: typeof fetch;
   timeoutMs: number;
+  headers?: Record<string, string>;
+}
+
+export function buildAuthHeaders(auth: AuthHeaderSource): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (auth.token) {
+    headers.Authorization = `Bearer ${auth.token}`;
+  }
+  if (auth.cfAccessClientId && auth.cfAccessClientSecret) {
+    headers["CF-Access-Client-Id"] = auth.cfAccessClientId;
+    headers["CF-Access-Client-Secret"] = auth.cfAccessClientSecret;
+  }
+  return headers;
 }
 
 interface JsonRpcResponse {
@@ -31,14 +50,27 @@ function createAbortController(timeoutMs: number): {
   return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
+function mergeRequestHeaders(
+  authHeaders?: Record<string, string>,
+  requestHeaders?: Record<string, string>,
+): Record<string, string> | undefined {
+  if (!authHeaders || Object.keys(authHeaders).length === 0) return requestHeaders;
+  return { ...authHeaders, ...requestHeaders };
+}
+
+type ClientRequestInit = Omit<RequestInit, "headers"> & {
+  headers?: Record<string, string>;
+};
+
 async function fetchWithTimeout(
   url: string,
-  init: RequestInit,
+  init: ClientRequestInit,
   opts: ClientCallOpts,
 ): Promise<Response> {
   const { signal, clear } = createAbortController(opts.timeoutMs);
+  const headers = mergeRequestHeaders(opts.headers, init.headers);
   try {
-    return await opts.fetchImpl(url, { ...init, signal });
+    return await opts.fetchImpl(url, { ...init, ...(headers ? { headers } : {}), signal });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new KgCliError("SERVER_UNREACHABLE", `Cannot reach KG server at ${url}: ${msg}`, {
@@ -48,6 +80,15 @@ async function fetchWithTimeout(
   } finally {
     clear();
   }
+}
+
+function assertNotUnauthorized(status: number, text: string): void {
+  if (status !== 401) return;
+  const detail = text.trim() ? `: ${text.slice(0, 200)}` : "";
+  throw new KgCliError("AUTH_ERROR", `KG server authentication failed (HTTP 401)${detail}`, {
+    exitCode: 1,
+    hint: "Set KG_TOKEN (or pass --token) matching the server's KG_API_TOKEN, and KG_CF_ACCESS_CLIENT_ID / KG_CF_ACCESS_CLIENT_SECRET if Cloudflare Access is enabled.",
+  });
 }
 
 export function parseMcpHttpBody(text: string, contentType: string): JsonRpcResponse {
@@ -87,6 +128,7 @@ async function postMcpRpc(
     opts,
   );
   const text = await res.text();
+  assertNotUnauthorized(res.status, text);
   if (!res.ok) {
     throw new KgCliError("TOOL_ERROR", `KG server HTTP ${res.status}: ${text.slice(0, 200)}`);
   }
@@ -100,6 +142,7 @@ async function postMcpRpc(
 export async function fetchHealth(baseUrl: string, opts: ClientCallOpts): Promise<HealthInfo> {
   const res = await fetchWithTimeout(`${baseUrl}/health`, { method: "GET" }, opts);
   const text = await res.text();
+  assertNotUnauthorized(res.status, text);
   if (!res.ok) {
     throw new KgCliError("TOOL_ERROR", `Health check failed (HTTP ${res.status}): ${text}`);
   }
@@ -113,6 +156,7 @@ export async function fetchCliVersion(
   const res = await fetchWithTimeout(`${baseUrl}/cli/version`, { method: "GET" }, opts);
   if (res.status === 404) return undefined;
   if (!res.ok) {
+    assertNotUnauthorized(res.status, await res.text());
     throw new KgCliError("UPDATE_ERROR", `CLI version check failed (HTTP ${res.status})`);
   }
   return (await res.json()) as CliVersionInfo;
@@ -124,6 +168,7 @@ export async function downloadCliBundle(
 ): Promise<{ bytes: Buffer; sha256?: string; version?: string }> {
   const res = await fetchWithTimeout(`${baseUrl}/cli/kg.mjs`, { method: "GET" }, opts);
   if (!res.ok) {
+    assertNotUnauthorized(res.status, await res.text());
     throw new KgCliError("UPDATE_ERROR", `Failed to download CLI bundle (HTTP ${res.status})`);
   }
   const bytes = Buffer.from(await res.arrayBuffer());
@@ -183,6 +228,7 @@ export async function fetchGraphBackup(
     opts,
   );
   const text = await res.text();
+  assertNotUnauthorized(res.status, text);
   if (!res.ok) {
     throw new KgCliError("TOOL_ERROR", `Backup fetch failed (HTTP ${res.status}): ${text.slice(0, 200)}`);
   }
@@ -190,6 +236,7 @@ export async function fetchGraphBackup(
 }
 
 function throwRestoreHttpError(status: number, text: string): never {
+  assertNotUnauthorized(status, text);
   const { code, message } = extractErrorFields(parseToolTextPayload(text));
   const details = code ? { server_code: code } : undefined;
   if (status === 409) {

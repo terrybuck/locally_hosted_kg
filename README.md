@@ -216,12 +216,24 @@ If a client connects via Streamable HTTP MCP instead of the `kg` CLI, point it a
 }
 ```
 
-- **URL:** `http://127.0.0.1:8787/mcp`
+- **URL:** `http://127.0.0.1:8787/mcp` (or `https://kg.yourdomain.com/mcp` with `Authorization: Bearer <KG_TOKEN>` when tunneled)
 - **Transport:** Streamable HTTP (`POST`; raw HTTP callers must include `Accept: application/json, text/event-stream`)
+
+#### Remote / Cloud Session Access (Cloudflare Tunnel + Bearer Auth)
+
+To keep the KG running on your local PC while letting remote/cloud AI sessions read and write to it over HTTPS (without opening any home router ports):
+1. Set `KG_API_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN` in `.env` (see [`.env.example`](.env.example)).
+2. Start with the Cloudflare Tunnel overlay:
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --build
+   ```
+3. Point remote/local `kg` sessions at your tunnel with `KG_URL=https://kg.yourdomain.com` and `KG_TOKEN=<token>` (plus optional `KG_CF_ACCESS_CLIENT_ID` / `KG_CF_ACCESS_CLIENT_SECRET` if using Cloudflare Access Service Tokens).
+
+See [`docs/CLOUDFLARE_TUNNEL.md`](docs/CLOUDFLARE_TUNNEL.md) for the complete setup guide.
 
 #### Caveats When Using Different Harnesses
 
-1. **Localhost-only by design (`127.0.0.1:8787`):** Works for any local IDE/CLI on your machine (and WSL2 with mirrored networking; on WSL2 without `networkingMode=mirrored`, point `KG_URL` at your Windows host IP or run Docker inside WSL). **Cloud/remote sandboxes** without access to your machine's `127.0.0.1` will get exit code `3` (`SERVER_UNREACHABLE`) on live calls—they can still read your committed `.kg/snapshot.json` and `.kg/events.jsonl` offline for full context, while writes require your local KG service.
+1. **Localhost-only by design (`127.0.0.1:8787`):** Works for any local IDE/CLI on your machine (and WSL2 with mirrored networking; on WSL2 without `networkingMode=mirrored`, point `KG_URL` at your Windows host IP or run Docker inside WSL). **Cloud/remote sandboxes** without access to your machine's `127.0.0.1` can connect over HTTPS using the optional [Cloudflare Tunnel + Bearer Auth setup](docs/CLOUDFLARE_TUNNEL.md), or read your committed `.kg/snapshot.json` and `.kg/events.jsonl` offline (unconfigured remote VMs exit with code `3`, `SERVER_UNREACHABLE`).
 2. **MCP-only clients do not auto-backup `.kg/`:** Every write through `kg` CLI automatically updates `.kg/events.jsonl` and `.kg/snapshot.json`. If a harness writes exclusively through direct HTTP MCP, keep the **Windows KG tray** running (auto-mirrors registered `.kg/` workspaces) or run **`kg watch`** in the background on Linux/macOS.
 3. **Shell-quoting differences (PowerShell vs. Bash) & `--summary="..."`:** Some harnesses execute commands through PowerShell on Windows and Bash on Linux/macOS. For multi-line descriptions, arrays, or batch calls, prefer piping JSON via **`--stdin`** (or `--input -`) instead of complex nested quotes. When passing a tool's `summary` field on the command line (`kg finding`, `kg set-gate`, `kg upsert-artifact`), always use `--summary="..."` (with `=`) so it does not collide with the global `--summary` output-format flag.
 4. **Restart open IDEs & terminals after installing:** Already-open terminals and IDE agent sessions cache `PATH` and skill directories; restart them after running `bootstrap.ps1`, `install-kg-cli.ps1`, or `install-kg.sh`.
@@ -308,7 +320,7 @@ kg update [--check] [--source auto|server|github]
 
 **Why `kg` is AI-friendly:**
 - **TTY-aware compact output:** Emits single-line compact JSON in non-TTY/agent shells (saving tokens), pretty JSON in interactive terminals, and dense `--summary` / `--fields a,b,c` projections on demand.
-- **Structured errors & deterministic exit codes:** Non-TTY errors emit `{"error","message","hint"}` on `stderr` with exit codes `0` (ok), `1` (guardrail/server error), `2` (usage/validation), `3` (server unreachable).
+- **Structured errors & deterministic exit codes:** Non-TTY errors emit `{"error","message","hint"}` on `stderr` with exit codes `0` (ok), `1` (guardrail/auth/server error), `2` (usage/validation), `3` (server unreachable).
 - **Doubly self-updating:** Discovers live schemas from `/mcp` (`tools/list`) and atomically self-updates from `GET /cli/version` + `GET /cli/kg.mjs` (SHA-256 verified, 60s cache; opt out with `--no-update` or `KG_NO_AUTO_UPDATE=1`).
 
 ---

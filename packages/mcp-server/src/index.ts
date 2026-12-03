@@ -2,6 +2,7 @@ import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { GraphStore, listGraphs } from "@repo-graphs/core";
+import { checkHttpAuth, isAuthorizedRequest, resolveAuthConfig } from "./auth.js";
 import { createKgMcpServer } from "./tools.js";
 import { loadCliBundle } from "./cli-bundle.js";
 import {
@@ -17,6 +18,7 @@ const FALKORDB_URL = process.env.FALKORDB_URL ?? "redis://127.0.0.1:6379";
 const GRAPHS_DIR = process.env.GRAPHS_DIR ?? "./graphs";
 const DEFAULT_GRAPH = process.env.DEFAULT_GRAPH ?? "repo_graphs";
 const ENABLE_MCP_DECISION_APPROVAL = process.env.ENABLE_MCP_DECISION_APPROVAL === "true";
+const AUTH_CONFIG = resolveAuthConfig(process.env);
 const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MiB (supports restoring large event logs)
 
 async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
@@ -45,13 +47,26 @@ function sendJson(
   res.end(JSON.stringify(payload));
 }
 
-async function handleHealth(store: GraphStore, res: http.ServerResponse): Promise<void> {
+async function handleHealth(
+  store: GraphStore,
+  res: http.ServerResponse,
+  authRequired: boolean,
+  authorized: boolean,
+): Promise<void> {
   try {
     const dbOk = await store.ping();
+    if (authRequired && !authorized) {
+      sendJson(res, dbOk ? 200 : 503, {
+        status: dbOk ? "ok" : "degraded",
+        auth_required: true,
+      });
+      return;
+    }
     const graphs = dbOk ? await listGraphs(store) : [];
     const cli = loadCliBundle();
     sendJson(res, dbOk ? 200 : 503, {
       status: dbOk ? "ok" : "degraded",
+      auth_required: authRequired,
       default_graph: DEFAULT_GRAPH,
       graphs,
       ...(cli ? { cli_version: cli.version, cli_sha256: cli.sha256 } : {}),
@@ -202,7 +217,14 @@ async function handleHttpRequest(
 ): Promise<void> {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   if (url.pathname === "/health" && req.method === "GET") {
-    await handleHealth(store, res);
+    const authRequired = Boolean(AUTH_CONFIG.token);
+    const authorized = isAuthorizedRequest(req.headers, AUTH_CONFIG);
+    await handleHealth(store, res, authRequired, authorized);
+    return;
+  }
+  const auth = checkHttpAuth(req.headers, AUTH_CONFIG);
+  if (!auth.ok) {
+    sendJson(res, auth.status, auth.payload, auth.headers);
     return;
   }
   if (url.pathname === "/cli/version" && req.method === "GET") {
@@ -243,7 +265,10 @@ export async function startServer() {
 
   await new Promise<void>((resolve) => {
     httpServer.listen(PORT, HOST, () => {
-      console.log(`[kg-mcp] Listening on http://${HOST}:${PORT}/mcp (default graph: ${DEFAULT_GRAPH})`);
+      const authMode = AUTH_CONFIG.token ? "bearer" : "disabled";
+      console.log(
+        `[kg-mcp] Listening on http://${HOST}:${PORT}/mcp (default graph: ${DEFAULT_GRAPH}, auth: ${authMode})`,
+      );
       resolve();
     });
   });
