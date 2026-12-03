@@ -3,6 +3,8 @@ services:
     image: falkordb/falkordb:latest
     container_name: repo-graphs-falkordb
     restart: unless-stopped
+    networks:
+      - backend
     ports:
       - "127.0.0.1:6379:6379"
       - "127.0.0.1:3000:3000"
@@ -21,6 +23,9 @@ services:
     container_name: repo-graphs-mcp
     user: "${KG_UID:-1000}:${KG_GID:-1000}"
     restart: unless-stopped
+    networks:
+      - backend
+      - tunnel
     depends_on:
       falkordb:
         condition: service_healthy
@@ -40,6 +45,10 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+networks:
+  backend:
+  tunnel:
 
 volumes:
   falkordb_data:

@@ -2,7 +2,13 @@ import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { GraphStore, listGraphs } from "@repo-graphs/core";
-import { checkHttpAuth, isAuthorizedRequest, resolveAuthConfig } from "./auth.js";
+import {
+  checkHttpAuth,
+  isAuthorizedRequest,
+  parseRequestPathname,
+  resolveAuthConfig,
+  type AuthConfig,
+} from "./auth.js";
 import { createKgMcpServer } from "./tools.js";
 import { loadCliBundle } from "./cli-bundle.js";
 import {
@@ -18,8 +24,21 @@ const FALKORDB_URL = process.env.FALKORDB_URL ?? "redis://127.0.0.1:6379";
 const GRAPHS_DIR = process.env.GRAPHS_DIR ?? "./graphs";
 const DEFAULT_GRAPH = process.env.DEFAULT_GRAPH ?? "repo_graphs";
 const ENABLE_MCP_DECISION_APPROVAL = process.env.ENABLE_MCP_DECISION_APPROVAL === "true";
-const AUTH_CONFIG = resolveAuthConfig(process.env);
 const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MiB (supports restoring large event logs)
+const ENDPOINTS = [
+  "/health",
+  "/mcp",
+  "/cli/version",
+  "/cli/kg.mjs",
+  "/graphs/:graph/backup",
+  "/graphs/:graph/restore",
+];
+
+export interface HttpHandlerOptions {
+  defaultGraph: string;
+  enableDecisionApprovalTool: boolean;
+  authConfig: AuthConfig;
+}
 
 async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -50,11 +69,12 @@ function sendJson(
 async function handleHealth(
   store: GraphStore,
   res: http.ServerResponse,
-  authRequired: boolean,
+  opts: HttpHandlerOptions,
   authorized: boolean,
 ): Promise<void> {
   try {
     const dbOk = await store.ping();
+    const authRequired = Boolean(opts.authConfig.token);
     if (authRequired && !authorized) {
       sendJson(res, dbOk ? 200 : 503, {
         status: dbOk ? "ok" : "degraded",
@@ -67,7 +87,7 @@ async function handleHealth(
     sendJson(res, dbOk ? 200 : 503, {
       status: dbOk ? "ok" : "degraded",
       auth_required: authRequired,
-      default_graph: DEFAULT_GRAPH,
+      default_graph: opts.defaultGraph,
       graphs,
       ...(cli ? { cli_version: cli.version, cli_sha256: cli.sha256 } : {}),
     });
@@ -112,6 +132,7 @@ async function handleGraphSyncRequest(
   action: "backup" | "restore",
   req: http.IncomingMessage,
   res: http.ServerResponse,
+  opts: HttpHandlerOptions,
 ): Promise<void> {
   try {
     if (action === "backup" && req.method === "GET") {
@@ -125,12 +146,15 @@ async function handleGraphSyncRequest(
         200,
         await restoreGraphFromRequest(store, graph, body, {
           allowForce: false,
-          allowNewApprovals: ENABLE_MCP_DECISION_APPROVAL,
+          allowNewApprovals: opts.enableDecisionApprovalTool,
         }),
       );
       return;
     }
-    sendJson(res, 405, { error: "METHOD_NOT_ALLOWED", message: `Unsupported method ${req.method} for /graphs/${graph}/${action}` });
+    sendJson(res, 405, {
+      error: "METHOD_NOT_ALLOWED",
+      message: `Unsupported method ${req.method} for /graphs/${graph}/${action}`,
+    });
   } catch (err) {
     const classified = classifySyncError(err);
     sendJson(res, classified.status, classified.payload);
@@ -141,6 +165,7 @@ async function handleMcpPost(
   store: GraphStore,
   req: http.IncomingMessage,
   res: http.ServerResponse,
+  opts: HttpHandlerOptions,
 ): Promise<void> {
   let body: unknown;
   try {
@@ -159,8 +184,8 @@ async function handleMcpPost(
   }
 
   const mcpServer = createKgMcpServer(store, {
-    defaultGraph: DEFAULT_GRAPH,
-    enableDecisionApprovalTool: ENABLE_MCP_DECISION_APPROVAL,
+    defaultGraph: opts.defaultGraph,
+    enableDecisionApprovalTool: opts.enableDecisionApprovalTool,
   });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   const cleanup = () => {
@@ -189,9 +214,10 @@ async function handleMcpRequest(
   store: GraphStore,
   req: http.IncomingMessage,
   res: http.ServerResponse,
+  opts: HttpHandlerOptions,
 ): Promise<void> {
   if (req.method === "POST") {
-    await handleMcpPost(store, req, res);
+    await handleMcpPost(store, req, res, opts);
     return;
   }
   if (req.method === "GET" || req.method === "DELETE") {
@@ -207,47 +233,76 @@ async function handleMcpRequest(
     );
     return;
   }
-  sendJson(res, 404, { error: "Not found", endpoints: ["/health", "/mcp", "/cli/version", "/cli/kg.mjs", "/graphs/:graph/backup", "/graphs/:graph/restore"] });
+  sendJson(res, 404, { error: "Not found", endpoints: ENDPOINTS });
+}
+
+async function dispatchProtectedRoute(
+  store: GraphStore,
+  pathname: string,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  opts: HttpHandlerOptions,
+): Promise<void> {
+  if (pathname === "/cli/version" && req.method === "GET") {
+    handleCliVersion(res);
+    return;
+  }
+  if (pathname === "/cli/kg.mjs" && req.method === "GET") {
+    handleCliDownload(res);
+    return;
+  }
+  const syncRoute = parseGraphSyncRoute(pathname);
+  if (syncRoute) {
+    await handleGraphSyncRequest(store, syncRoute.graph, syncRoute.action, req, res, opts);
+    return;
+  }
+  if (pathname === "/mcp") {
+    await handleMcpRequest(store, req, res, opts);
+    return;
+  }
+  sendJson(res, 404, { error: "Not found", endpoints: ENDPOINTS });
 }
 
 async function handleHttpRequest(
   store: GraphStore,
   req: http.IncomingMessage,
   res: http.ServerResponse,
+  opts: HttpHandlerOptions,
 ): Promise<void> {
-  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
-  if (url.pathname === "/health" && req.method === "GET") {
-    const authRequired = Boolean(AUTH_CONFIG.token);
-    const authorized = isAuthorizedRequest(req.headers, AUTH_CONFIG);
-    await handleHealth(store, res, authRequired, authorized);
+  const pathname = parseRequestPathname(req.url);
+  if (!pathname) {
+    sendJson(res, 400, { error: "BAD_REQUEST", message: "Invalid request URL" });
     return;
   }
-  const auth = checkHttpAuth(req.headers, AUTH_CONFIG);
+  if (pathname === "/health" && req.method === "GET") {
+    const authorized = isAuthorizedRequest(req.headers, opts.authConfig);
+    await handleHealth(store, res, opts, authorized);
+    return;
+  }
+  const auth = checkHttpAuth(req.headers, opts.authConfig);
   if (!auth.ok) {
     sendJson(res, auth.status, auth.payload, auth.headers);
     return;
   }
-  if (url.pathname === "/cli/version" && req.method === "GET") {
-    handleCliVersion(res);
-    return;
-  }
-  if (url.pathname === "/cli/kg.mjs" && req.method === "GET") {
-    handleCliDownload(res);
-    return;
-  }
-  const syncRoute = parseGraphSyncRoute(url.pathname);
-  if (syncRoute) {
-    await handleGraphSyncRequest(store, syncRoute.graph, syncRoute.action, req, res);
-    return;
-  }
-  if (url.pathname === "/mcp") {
-    await handleMcpRequest(store, req, res);
-    return;
-  }
-  sendJson(res, 404, { error: "Not found", endpoints: ["/health", "/mcp", "/cli/version", "/cli/kg.mjs", "/graphs/:graph/backup", "/graphs/:graph/restore"] });
+  await dispatchProtectedRoute(store, pathname, req, res, opts);
+}
+
+export function createHttpRequestHandler(
+  store: GraphStore,
+  opts: HttpHandlerOptions,
+): http.RequestListener {
+  return (req, res) => {
+    handleHttpRequest(store, req, res, opts).catch((err) => {
+      console.error("[kg-mcp] Unhandled HTTP error:", err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "INTERNAL_ERROR", message: "Internal server error" });
+      }
+    });
+  };
 }
 
 export async function startServer() {
+  const authConfig = resolveAuthConfig(process.env);
   const store = await GraphStore.connect({
     falkorUrl: FALKORDB_URL,
     graphsDir: GRAPHS_DIR,
@@ -256,16 +311,20 @@ export async function startServer() {
   const startupSync = await store.syncAllOnStartup();
   console.log("[kg-mcp] Startup graph sync:", JSON.stringify(startupSync));
 
-  const httpServer = http.createServer((req, res) => {
-    void handleHttpRequest(store, req, res);
-  });
+  const httpServer = http.createServer(
+    createHttpRequestHandler(store, {
+      defaultGraph: DEFAULT_GRAPH,
+      enableDecisionApprovalTool: ENABLE_MCP_DECISION_APPROVAL,
+      authConfig,
+    }),
+  );
 
   httpServer.requestTimeout = 30_000;
   httpServer.headersTimeout = 10_000;
 
   await new Promise<void>((resolve) => {
     httpServer.listen(PORT, HOST, () => {
-      const authMode = AUTH_CONFIG.token ? "bearer" : "disabled";
+      const authMode = authConfig.token ? "bearer" : "disabled";
       console.log(
         `[kg-mcp] Listening on http://${HOST}:${PORT}/mcp (default graph: ${DEFAULT_GRAPH}, auth: ${authMode})`,
       );

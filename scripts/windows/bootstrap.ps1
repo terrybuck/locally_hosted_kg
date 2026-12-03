@@ -307,17 +307,47 @@ function Install-RepoGraphsKg {
         throw "Installation incomplete: could not find $installerScript"
     }
 
+    function Read-BootstrapDotEnvValue {
+        param([string]$EnvPath, [string]$Key)
+        if (-not (Test-Path $EnvPath)) { return $null }
+        $result = $null
+        foreach ($line in Get-Content -Path $EnvPath -ErrorAction SilentlyContinue) {
+            $trimmed = $line.Trim()
+            if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
+            if ($trimmed -match '^export\s+(.+)$') { $trimmed = $Matches[1].Trim() }
+            $idx = $trimmed.IndexOf("=")
+            if ($idx -lt 1) { continue }
+            if ($trimmed.Substring(0, $idx).Trim() -ne $Key) { continue }
+            $rawVal = $trimmed.Substring($idx + 1).Trim()
+            if ($rawVal.Length -ge 2 -and (($rawVal.StartsWith('"') -and $rawVal.EndsWith('"')) -or ($rawVal.StartsWith("'") -and $rawVal.EndsWith("'")))) {
+                $result = $rawVal.Substring(1, $rawVal.Length - 2).Trim()
+            } else {
+                $result = ($rawVal -replace '\s+#.*$', '').Trim()
+            }
+        }
+        return $result
+    }
+
+    $dotEnvPath = Join-Path $installDir ".env"
+    $serverApiToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_API_TOKEN)) { $env:KG_API_TOKEN.Trim() } else { Read-BootstrapDotEnvValue -EnvPath $dotEnvPath -Key "KG_API_TOKEN" }
+    $cfTunnelToken = if (-not [string]::IsNullOrWhiteSpace($env:CLOUDFLARE_TUNNEL_TOKEN)) { $env:CLOUDFLARE_TUNNEL_TOKEN.Trim() } else { Read-BootstrapDotEnvValue -EnvPath $dotEnvPath -Key "CLOUDFLARE_TUNNEL_TOKEN" }
+
     # 4. Build and start the KG Docker stack synchronously when Docker Desktop is running
     $dockerBuilt = $false
     if (-not $noLaunch -and $hasDocker) {
         $composeFile = Join-Path $installDir "docker-compose.yml"
+        $cfComposeFile = Join-Path $installDir "docker-compose.cloudflare.yml"
+        $composeFiles = @("-f", $composeFile)
+        if ((Test-Path $cfComposeFile) -and (-not [string]::IsNullOrWhiteSpace($serverApiToken)) -and (-not [string]::IsNullOrWhiteSpace($cfTunnelToken))) {
+            $composeFiles += @("-f", $cfComposeFile)
+        }
         $prevDockerEap = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
             $null = & docker info --format "{{.ServerVersion}}" 2>$null
             if ($LASTEXITCODE -eq 0 -and (Test-Path $composeFile)) {
-                Write-Host "Building and starting KG Docker stack (docker compose up -d --build)..." -ForegroundColor Cyan
-                & docker compose -f $composeFile up -d --build
+                Write-Host "Building and starting KG Docker stack (docker compose up -d --build --remove-orphans)..." -ForegroundColor Cyan
+                & docker compose @composeFiles up -d --build --remove-orphans
                 if ($LASTEXITCODE -eq 0) {
                     $dockerBuilt = $true
                 } else {
@@ -357,11 +387,23 @@ function Install-RepoGraphsKg {
     if (Test-Path $cliInstallerScript) {
         $waitSec = if ($hasDocker -and -not $noLaunch) { 180 } else { 0 }
         $cliArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$cliInstallerScript`" -WaitSeconds $waitSec"
-        $cliProc = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
-            -ArgumentList $cliArgs `
-            -NoNewWindow -Wait -PassThru
-        if ($cliProc.ExitCode -ne 0) {
-            Write-Warning "kg CLI was not installed yet (KG container may still be starting). Once healthy, run: powershell -ExecutionPolicy Bypass -File `"$cliInstallerScript`" -WaitSeconds 60"
+        $prevKgToken = $env:KG_TOKEN
+        try {
+            if ([string]::IsNullOrWhiteSpace($env:KG_TOKEN) -and (-not [string]::IsNullOrWhiteSpace($serverApiToken))) {
+                $env:KG_TOKEN = $serverApiToken
+            }
+            $cliProc = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
+                -ArgumentList $cliArgs `
+                -NoNewWindow -Wait -PassThru
+            if ($cliProc.ExitCode -ne 0) {
+                Write-Warning "kg CLI was not installed yet (KG container may still be starting). Once healthy, run: powershell -ExecutionPolicy Bypass -File `"$cliInstallerScript`" -WaitSeconds 60"
+            }
+        } finally {
+            if ($null -eq $prevKgToken) {
+                Remove-Item Env:\KG_TOKEN -ErrorAction SilentlyContinue
+            } else {
+                $env:KG_TOKEN = $prevKgToken
+            }
         }
     }
 

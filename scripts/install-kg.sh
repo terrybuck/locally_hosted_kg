@@ -156,23 +156,30 @@ try_download_bundle_url() {
   return 1
 }
 
+escape_curl_cfg_val() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  printf '%s' "${s}"
+}
+
 try_download_kg_server_bundle() {
   local dest="$1"
   local url="${KG_URL%/}/cli/kg.mjs"
   if ! command -v curl >/dev/null 2>&1; then
     return 1
   fi
-  local cfg=""
+  local cfg_lines=()
   if [ -n "${KG_TOKEN:-}" ]; then
-    cfg="${cfg}header = \"Authorization: Bearer ${KG_TOKEN}\"\n"
+    cfg_lines+=("header = \"Authorization: Bearer $(escape_curl_cfg_val "${KG_TOKEN}")\"")
   fi
   if [ -n "${KG_CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${KG_CF_ACCESS_CLIENT_SECRET:-}" ]; then
-    cfg="${cfg}header = \"CF-Access-Client-Id: ${KG_CF_ACCESS_CLIENT_ID}\"\n"
-    cfg="${cfg}header = \"CF-Access-Client-Secret: ${KG_CF_ACCESS_CLIENT_SECRET}\"\n"
+    cfg_lines+=("header = \"CF-Access-Client-Id: $(escape_curl_cfg_val "${KG_CF_ACCESS_CLIENT_ID}")\"")
+    cfg_lines+=("header = \"CF-Access-Client-Secret: $(escape_curl_cfg_val "${KG_CF_ACCESS_CLIENT_SECRET}")\"")
   fi
   local http_code="000"
-  if [ -n "${cfg}" ]; then
-    http_code="$(printf '%b' "${cfg}" | curl -sS --max-time 3 --config - -w '%{http_code}' "${url}" -o "${dest}" 2>/dev/null || echo "000")"
+  if [ "${#cfg_lines[@]}" -gt 0 ]; then
+    http_code="$(printf '%s\n' "${cfg_lines[@]}" | curl -sS --max-time 3 --config - -w '%{http_code}' "${url}" -o "${dest}" 2>/dev/null || echo "000")"
   else
     http_code="$(curl -sS --max-time 3 -w '%{http_code}' "${url}" -o "${dest}" 2>/dev/null || echo "000")"
   fi

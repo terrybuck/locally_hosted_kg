@@ -62,9 +62,12 @@ export interface CommandSpec {
   example: string;
 }
 
+export type UrlSource = "flag" | "env" | "workspace" | "default";
+
 export interface GlobalOpts {
   url: string;
   urlExplicit: boolean;
+  urlSource: UrlSource;
   token?: string;
   cfAccessClientId?: string;
   cfAccessClientSecret?: string;

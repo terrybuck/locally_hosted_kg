@@ -133,32 +133,52 @@ function Read-DotEnvValue {
     if (-not (Test-Path $EnvPath)) {
         return $null
     }
+    $result = $null
     foreach ($line in Get-Content -Path $EnvPath -ErrorAction SilentlyContinue) {
         $trimmed = $line.Trim()
         if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
+        if ($trimmed -match '^export\s+(.+)$') {
+            $trimmed = $Matches[1].Trim()
+        }
         $idx = $trimmed.IndexOf("=")
         if ($idx -lt 1) { continue }
-        if ($trimmed.Substring(0, $idx).Trim() -eq $Key) {
-            return $trimmed.Substring($idx + 1).Trim().Trim("'`"")
+        if ($trimmed.Substring(0, $idx).Trim() -ne $Key) { continue }
+        $rawVal = $trimmed.Substring($idx + 1).Trim()
+        if ($rawVal.Length -ge 2 -and (($rawVal.StartsWith('"') -and $rawVal.EndsWith('"')) -or ($rawVal.StartsWith("'") -and $rawVal.EndsWith("'")))) {
+            $result = $rawVal.Substring(1, $rawVal.Length - 2).Trim()
+        } else {
+            $result = ($rawVal -replace '\s+#.*$', '').Trim()
         }
     }
-    return $null
+    return $result
 }
 
 $DotEnvPath = Join-Path $RepoRoot ".env"
 $CloudflareComposeFile = Join-Path $RepoRoot "docker-compose.cloudflare.yml"
-$TrayApiToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_TOKEN)) { $env:KG_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_API_TOKEN" }
+$ServerApiToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_API_TOKEN)) { $env:KG_API_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_API_TOKEN" }
 $CloudflareTunnelToken = if (-not [string]::IsNullOrWhiteSpace($env:CLOUDFLARE_TUNNEL_TOKEN)) { $env:CLOUDFLARE_TUNNEL_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "CLOUDFLARE_TUNNEL_TOKEN" }
-$ComposeBaseArgs = if ((Test-Path $CloudflareComposeFile) -and (-not [string]::IsNullOrWhiteSpace($CloudflareTunnelToken)) -and (-not [string]::IsNullOrWhiteSpace($TrayApiToken))) {
+$ComposeBaseArgs = if ((Test-Path $CloudflareComposeFile) -and (-not [string]::IsNullOrWhiteSpace($CloudflareTunnelToken)) -and (-not [string]::IsNullOrWhiteSpace($ServerApiToken))) {
     "compose -f docker-compose.yml -f docker-compose.cloudflare.yml"
 } else {
     "compose"
+}
+$TrayApiToken = if (-not [string]::IsNullOrWhiteSpace($ServerApiToken)) {
+    $ServerApiToken
+} elseif (-not [string]::IsNullOrWhiteSpace($env:KG_TOKEN)) {
+    $env:KG_TOKEN.Trim()
+} else {
+    $null
 }
 
 $HttpClient = New-Object System.Net.Http.HttpClient
 $HttpClient.Timeout = [TimeSpan]::FromSeconds(2)
 if (-not [string]::IsNullOrWhiteSpace($TrayApiToken)) {
-    $HttpClient.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $TrayApiToken)
+    try {
+        $HttpClient.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $TrayApiToken)
+    } catch {
+        Write-TrayLog "Warning: ignoring invalid Bearer token format for tray health client: $($_.Exception.Message)"
+        $TrayApiToken = $null
+    }
 }
 
 # Mutable UI and async task state
@@ -392,7 +412,7 @@ function Start-HiddenKgSyncOnce {
     try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = "$env:SystemRoot\System32\cmd.exe"
-        $psi.Arguments = "/d /s /c `"node `"$kgScript`" watch --once --no-update >> `"$LogFile`" 2>&1`""
+        $psi.Arguments = "/d /s /c `"node `"$kgScript`" watch --once --no-update --url http://127.0.0.1:8787 >> `"$LogFile`" 2>&1`""
         $psi.WorkingDirectory = $RepoRoot
         $psi.UseShellExecute = $false
         $psi.CreateNoWindow = $true
@@ -466,7 +486,7 @@ $ItemSyncNow.Add_Click({
 })
 
 $ItemStart.Add_Click({
-    Invoke-KgDockerAction -ActionName "Start KG" -BusyLabel "Starting KG..." -DockerArgs "$ComposeBaseArgs up -d"
+    Invoke-KgDockerAction -ActionName "Start KG" -BusyLabel "Starting KG..." -DockerArgs "$ComposeBaseArgs up -d --remove-orphans"
 })
 
 $ItemRestart.Add_Click({
@@ -474,7 +494,7 @@ $ItemRestart.Add_Click({
 })
 
 $ItemRebuild.Add_Click({
-    Invoke-KgDockerAction -ActionName "Rebuild & Restart KG" -BusyLabel "Rebuilding KG..." -DockerArgs "$ComposeBaseArgs up -d --build"
+    Invoke-KgDockerAction -ActionName "Rebuild & Restart KG" -BusyLabel "Rebuilding KG..." -DockerArgs "$ComposeBaseArgs up -d --build --remove-orphans"
 })
 
 $ItemStop.Add_Click({
@@ -576,9 +596,9 @@ $Timer.Add_Tick({
                 if ($probeCode -eq 0) {
                     $State.StartupPending = $false
                     if ($Build.IsPresent) {
-                        Invoke-KgDockerAction -ActionName "Startup Build & Start" -BusyLabel "Building & starting KG..." -DockerArgs "$ComposeBaseArgs up -d --build"
+                        Invoke-KgDockerAction -ActionName "Startup Build & Start" -BusyLabel "Building & starting KG..." -DockerArgs "$ComposeBaseArgs up -d --build --remove-orphans"
                     } else {
-                        Invoke-KgDockerAction -ActionName "Startup Start" -BusyLabel "Starting KG..." -DockerArgs "$ComposeBaseArgs up -d"
+                        Invoke-KgDockerAction -ActionName "Startup Start" -BusyLabel "Starting KG..." -DockerArgs "$ComposeBaseArgs up -d --remove-orphans"
                     }
                     return
                 }
@@ -641,36 +661,43 @@ $Timer.Add_Tick({
                         $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
                         $parsed = $body | ConvertFrom-Json
                         if ($parsed.PSObject.Properties["status"] -and $parsed.status -eq "ok") {
-                            $State.IsHealthy = $true
-                            $graphNames = @()
-                            $seqParts = @()
-                            if ($parsed.PSObject.Properties["graphs"] -and $null -ne $parsed.graphs) {
-                                foreach ($entry in @($parsed.graphs)) {
-                                    if ($entry -is [string] -and -not [string]::IsNullOrWhiteSpace($entry)) {
-                                        $graphNames += $entry
-                                    } elseif ($null -ne $entry -and $entry.PSObject.Properties["graph"] -and -not [string]::IsNullOrWhiteSpace("$($entry.graph)")) {
-                                        $gName = "$($entry.graph)"
-                                        $graphNames += $gName
-                                        $gSeq = ""
-                                        if ($entry.PSObject.Properties["log_events"] -and $null -ne $entry.log_events) {
-                                            $gSeq = "$($entry.log_events)"
+                            $authMismatch = ($parsed.PSObject.Properties["auth_required"] -and $parsed.auth_required -eq $true -and (-not $parsed.PSObject.Properties["graphs"] -or $null -eq $parsed.graphs))
+                            if ($authMismatch) {
+                                $State.IsHealthy = $false
+                                $State.LastGraphsText = ""
+                                $State.LastStatusSummary = "Auth token mismatch"
+                            } else {
+                                $State.IsHealthy = $true
+                                $graphNames = @()
+                                $seqParts = @()
+                                if ($parsed.PSObject.Properties["graphs"] -and $null -ne $parsed.graphs) {
+                                    foreach ($entry in @($parsed.graphs)) {
+                                        if ($entry -is [string] -and -not [string]::IsNullOrWhiteSpace($entry)) {
+                                            $graphNames += $entry
+                                        } elseif ($null -ne $entry -and $entry.PSObject.Properties["graph"] -and -not [string]::IsNullOrWhiteSpace("$($entry.graph)")) {
+                                            $gName = "$($entry.graph)"
+                                            $graphNames += $gName
+                                            $gSeq = ""
+                                            if ($entry.PSObject.Properties["log_events"] -and $null -ne $entry.log_events) {
+                                                $gSeq = "$($entry.log_events)"
+                                            }
+                                            $seqParts += "$gName=$gSeq"
                                         }
-                                        $seqParts += "$gName=$gSeq"
                                     }
                                 }
-                            }
-                            if ($graphNames.Count -gt 0) {
-                                $State.LastGraphsText = ($graphNames -join ", ")
-                            } elseif ($parsed.PSObject.Properties["default_graph"] -and -not [string]::IsNullOrWhiteSpace("$($parsed.default_graph)")) {
-                                $State.LastGraphsText = "$($parsed.default_graph)"
-                            } else {
-                                $State.LastGraphsText = ""
-                            }
-                            $State.LastStatusSummary = "Running"
-                            $seqSignature = ($seqParts -join ",")
-                            if (-not [string]::IsNullOrWhiteSpace($seqSignature) -and $seqSignature -ne $State.LastGraphSeqSignature) {
-                                $State.LastGraphSeqSignature = $seqSignature
-                                Start-HiddenKgSyncOnce -Notify $false
+                                if ($graphNames.Count -gt 0) {
+                                    $State.LastGraphsText = ($graphNames -join ", ")
+                                } elseif ($parsed.PSObject.Properties["default_graph"] -and -not [string]::IsNullOrWhiteSpace("$($parsed.default_graph)")) {
+                                    $State.LastGraphsText = "$($parsed.default_graph)"
+                                } else {
+                                    $State.LastGraphsText = ""
+                                }
+                                $State.LastStatusSummary = "Running"
+                                $seqSignature = ($seqParts -join ",")
+                                if (-not [string]::IsNullOrWhiteSpace($seqSignature) -and $seqSignature -ne $State.LastGraphSeqSignature) {
+                                    $State.LastGraphSeqSignature = $seqSignature
+                                    Start-HiddenKgSyncOnce -Notify $false
+                                }
                             }
                         } else {
                             $State.IsHealthy = $false

@@ -42,7 +42,7 @@ export function renderHelp(): string {
     "",
     "GLOBAL FLAGS & ENV:",
     "  -u, --url <url>        KG server URL (env: KG_URL, default http://127.0.0.1:8787)",
-    "  --token <token>        Bearer API token (env: KG_TOKEN; optional CF Access: KG_CF_ACCESS_CLIENT_ID/SECRET)",
+    "  --token <token>        Bearer API token (prefer KG_TOKEN env var; optional CF Access: KG_CF_ACCESS_CLIENT_ID/SECRET)",
     "  -g, --graph <name>     Target graph (env: KG_GRAPH, or auto-detected from .kg/config.json)",
     "  -a, --actor <name>     Write actor (env: KG_ACTOR, e.g. agent:antigravity)",
     "  -r, --rationale <txt>  Audit rationale for write mutations",

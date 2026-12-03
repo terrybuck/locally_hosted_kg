@@ -13,9 +13,31 @@ export interface AuthFailure {
 
 export type AuthResult = { ok: true } | ({ ok: false } & AuthFailure);
 
+function normalizeConfiguredToken(raw: string | undefined): string | undefined {
+  if (raw === undefined || raw === "") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error("KG_API_TOKEN must not be whitespace-only");
+  }
+  return trimmed;
+}
+
 export function resolveAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
-  const token = env.KG_API_TOKEN?.trim();
+  const token = normalizeConfiguredToken(env.KG_API_TOKEN);
+  if (env.KG_REQUIRE_AUTH === "true" && !token) {
+    throw new Error("KG_REQUIRE_AUTH=true requires a non-empty KG_API_TOKEN");
+  }
   return token ? { token } : {};
+}
+
+export function parseRequestPathname(rawUrl: string | undefined): string | undefined {
+  const input = rawUrl ?? "/";
+  if (!input.startsWith("/") || input.startsWith("//")) return undefined;
+  try {
+    return new URL(input, "http://127.0.0.1").pathname;
+  } catch {
+    return undefined;
+  }
 }
 
 export function extractBearerToken(headerValue: string | string[] | undefined): string | undefined {

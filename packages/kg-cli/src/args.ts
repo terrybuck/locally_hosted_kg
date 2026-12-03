@@ -36,8 +36,8 @@ function splitCsv(raw: string): string[] {
 type GlobalValueSetter = (global: GlobalOpts, val: string) => void;
 
 const GLOBAL_VALUE_SETTERS: Record<string, GlobalValueSetter> = {
-  url: (g, v) => { g.url = v.replace(/\/+$/, ""); g.urlExplicit = true; },
-  u: (g, v) => { g.url = v.replace(/\/+$/, ""); g.urlExplicit = true; },
+  url: (g, v) => { g.url = v.replace(/\/+$/, ""); g.urlExplicit = true; g.urlSource = "flag"; },
+  u: (g, v) => { g.url = v.replace(/\/+$/, ""); g.urlExplicit = true; g.urlSource = "flag"; },
   token: (g, v) => { g.token = v.trim() || undefined; },
   graph: (g, v) => { g.graph = v; },
   g: (g, v) => { g.graph = v; },
@@ -87,9 +87,11 @@ function trimmedOrUndefined(val: string | undefined): string | undefined {
 }
 
 function createDefaultGlobalOpts(env: NodeJS.ProcessEnv, isTty: boolean): GlobalOpts {
+  const envUrl = trimmedOrUndefined(env.KG_URL);
   return {
-    url: (env.KG_URL ?? DEFAULT_KG_URL).replace(/\/+$/, ""),
-    urlExplicit: Boolean(env.KG_URL),
+    url: (envUrl ?? DEFAULT_KG_URL).replace(/\/+$/, ""),
+    urlExplicit: Boolean(envUrl),
+    urlSource: envUrl ? "env" : "default",
     token: trimmedOrUndefined(env.KG_TOKEN),
     cfAccessClientId: trimmedOrUndefined(env.KG_CF_ACCESS_CLIENT_ID),
     cfAccessClientSecret: trimmedOrUndefined(env.KG_CF_ACCESS_CLIENT_SECRET),

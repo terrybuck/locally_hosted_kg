@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildAuthHeaders, downloadCliBundle, fetchCliVersion } from "./client.js";
+import { buildAuthHeaders, downloadCliBundle, fetchCliVersion, isAuthError } from "./client.js";
 import { KgCliError, type CliIo, type ParsedInvocation } from "./types.js";
 import {
   AUTO_UPDATE_TIMEOUT_MS,
@@ -104,7 +104,12 @@ export function atomicWriteExecutable(targetPath: string, bytes: Buffer): void {
 }
 
 function isInteractiveMetaSkip(parsed: ParsedInvocation): boolean {
-  return parsed.global.noUpdate || parsed.global.help || parsed.global.version;
+  return (
+    parsed.global.noUpdate ||
+    parsed.global.help ||
+    parsed.global.version ||
+    parsed.global.urlSource === "workspace"
+  );
 }
 
 function shouldSkipAutoUpdate(io: CliIo, parsed: ParsedInvocation): boolean {
@@ -115,14 +120,22 @@ function shouldSkipAutoUpdate(io: CliIo, parsed: ParsedInvocation): boolean {
 
 async function fetchServerUpdateCandidate(io: CliIo, parsed: ParsedInvocation) {
   try {
-    return await fetchCliVersion(parsed.global.url, {
+    const info = await fetchCliVersion(parsed.global.url, {
       fetchImpl: io.fetchImpl,
       timeoutMs: AUTO_UPDATE_TIMEOUT_MS,
       headers: buildAuthHeaders(parsed.global),
     });
-  } catch {
-    return undefined;
+    return { info, authFailed: false };
+  } catch (err) {
+    return { info: undefined, authFailed: isAuthError(err) };
   }
+}
+
+function hasNewServerBundle(
+  remote: { sha256: string } | undefined,
+  localSha: string | undefined,
+): remote is { version: string; sha256: string } {
+  return Boolean(remote && localSha && remote.sha256 !== localSha);
 }
 
 export async function maybeAutoUpdate(
@@ -137,10 +150,10 @@ export async function maybeAutoUpdate(
     return undefined;
   }
 
-  const remote = await fetchServerUpdateCandidate(io, parsed);
+  const { info: remote, authFailed } = await fetchServerUpdateCandidate(io, parsed);
+  if (authFailed) return undefined;
   writeUpdateCache(cachePath, io.now(), parsed.global.url);
-  const localSha = readLocalScriptSha(io.scriptPath);
-  if (!remote || !localSha || remote.sha256 === localSha) return undefined;
+  if (!hasNewServerBundle(remote, readLocalScriptSha(io.scriptPath))) return undefined;
 
   const bundle = await downloadCliBundle(parsed.global.url, {
     fetchImpl: io.fetchImpl,
@@ -218,7 +231,8 @@ async function resolveAutoCandidate(
   try {
     const serverCand = await resolveServerCandidate(io, parsed, download);
     if (serverCand) return serverCand;
-  } catch {
+  } catch (err) {
+    if (isAuthError(err)) throw err;
     // Fall through to GitHub release source when local server is unavailable.
   }
   return resolveGithubCandidate(io, repo);

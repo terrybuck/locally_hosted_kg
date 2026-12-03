@@ -1,17 +1,37 @@
+import http from "node:http";
+import type { GraphStore } from "@repo-graphs/core";
 import { describe, expect, it } from "vitest";
 import {
   checkHttpAuth,
   extractBearerToken,
   isAuthorizedRequest,
+  parseRequestPathname,
   resolveAuthConfig,
   timingSafeTokenEqual,
 } from "./auth.js";
+import { createHttpRequestHandler } from "./index.js";
 
 describe("mcp-server Bearer token auth", () => {
-  it("resolves auth config from KG_API_TOKEN and ignores blank values", () => {
+  it("resolves auth config, rejects whitespace-only tokens, and enforces KG_REQUIRE_AUTH", () => {
     expect(resolveAuthConfig({})).toEqual({});
-    expect(resolveAuthConfig({ KG_API_TOKEN: "   " })).toEqual({});
+    expect(resolveAuthConfig({ KG_API_TOKEN: "" })).toEqual({});
     expect(resolveAuthConfig({ KG_API_TOKEN: "  secret-123  " })).toEqual({ token: "secret-123" });
+    expect(() => resolveAuthConfig({ KG_API_TOKEN: "   " })).toThrow(/whitespace-only/);
+    expect(() => resolveAuthConfig({ KG_REQUIRE_AUTH: "true" })).toThrow(/KG_REQUIRE_AUTH=true/);
+    expect(() => resolveAuthConfig({ KG_REQUIRE_AUTH: "true", KG_API_TOKEN: "" })).toThrow(/KG_REQUIRE_AUTH=true/);
+    expect(resolveAuthConfig({ KG_REQUIRE_AUTH: "true", KG_API_TOKEN: "good-token" })).toEqual({
+      token: "good-token",
+    });
+  });
+
+  it("parses request pathnames safely without relying on untrusted Host headers", () => {
+    expect(parseRequestPathname(undefined)).toBe("/");
+    expect(parseRequestPathname("/health")).toBe("/health");
+    expect(parseRequestPathname("/mcp?foo=bar")).toBe("/mcp");
+    expect(parseRequestPathname("/graphs/demo/backup")).toBe("/graphs/demo/backup");
+    expect(parseRequestPathname("//a:b:c")).toBeUndefined();
+    expect(parseRequestPathname("http://evil.example/mcp")).toBeUndefined();
+    expect(parseRequestPathname("relative/path")).toBeUndefined();
   });
 
   it("extracts Bearer tokens case-insensitively and rejects malformed headers", () => {
@@ -60,5 +80,73 @@ describe("mcp-server Bearer token auth", () => {
     expect(checkHttpAuth({ authorization: "Bearer top-secret-token" }, config)).toEqual({
       ok: true,
     });
+  });
+
+  it("wires HTTP router auth redaction, 401 enforcement, and malformed URL handling cleanly", async () => {
+    const fakeStore = {
+      ping: async () => true,
+      eventLog: { listGraphDirs: () => [] },
+      db: { list: async () => [] },
+    } as unknown as GraphStore;
+
+    const server = http.createServer(
+      createHttpRequestHandler(fakeStore, {
+        defaultGraph: "repo_graphs",
+        enableDecisionApprovalTool: false,
+        authConfig: { token: "router-secret" },
+      }),
+    );
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      // Unauthenticated /health redacts graphs and cli metadata
+      const hUnauth = await fetch(`${base}/health`);
+      expect(hUnauth.status).toBe(200);
+      expect(await hUnauth.json()).toEqual({ status: "ok", auth_required: true });
+
+      // Authenticated /health returns full metadata
+      const hAuth = await fetch(`${base}/health`, {
+        headers: { Authorization: "Bearer router-secret" },
+      });
+      expect(hAuth.status).toBe(200);
+      const hAuthJson = (await hAuth.json()) as Record<string, unknown>;
+      expect(hAuthJson.status).toBe("ok");
+      expect(hAuthJson.auth_required).toBe(true);
+      expect(hAuthJson.default_graph).toBe("repo_graphs");
+      expect(Array.isArray(hAuthJson.graphs)).toBe(true);
+
+      // All protected endpoints reject missing/wrong token with 401 + WWW-Authenticate
+      for (const [method, endpoint] of [
+        ["POST", "/mcp"],
+        ["GET", "/cli/version"],
+        ["GET", "/cli/kg.mjs"],
+        ["GET", "/graphs/demo/backup"],
+        ["POST", "/graphs/demo/restore"],
+        ["GET", "/unknown"],
+      ] as const) {
+        const res = await fetch(`${base}${endpoint}`, { method });
+        expect(res.status).toBe(401);
+        expect(res.headers.get("www-authenticate")).toContain("Bearer");
+      }
+
+      // Malformed path (//a:b:c) returns 400 without crashing the server
+      const rawStatus = await new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          { host: "127.0.0.1", port, method: "GET", path: "//a:b:c", headers: { Host: "bad host:!!!" } },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on("error", reject);
+        req.end();
+      });
+      expect(rawStatus).toBe(400);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
