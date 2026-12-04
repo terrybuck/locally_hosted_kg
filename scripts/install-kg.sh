@@ -163,15 +163,58 @@ escape_curl_cfg_val() {
   printf '%s' "${s}"
 }
 
+read_dotenv_value() {
+  local env_file="$1"
+  local key="$2"
+  [ -f "${env_file}" ] || return 1
+  local val=""
+  local line=""
+  while IFS= read -r line || [ -n "${line}" ]; do
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    [ -z "${line}" ] && continue
+    case "${line}" in
+      \#*) continue ;;
+      export[[:space:]]*)
+        line="${line#export}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        ;;
+    esac
+    case "${line}" in
+      "${key}"=*)
+        val="${line#*=}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+        if [[ "${val}" =~ ^\"(.*)\"$ ]] || [[ "${val}" =~ ^\'(.*)\'$ ]]; then
+          val="${BASH_REMATCH[1]}"
+        else
+          val="${val%%[[:space:]]#*}"
+          val="${val%"${val##*[![:space:]]}"}"
+        fi
+        ;;
+    esac
+  done < "${env_file}"
+  [ -n "${val}" ] && printf '%s' "${val}"
+}
+
+is_loopback_url() {
+  local u="$1"
+  [[ "${u}" =~ ^https?://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?(/|$) ]]
+}
+
 try_download_kg_server_bundle() {
   local dest="$1"
   local url="${KG_URL%/}/cli/kg.mjs"
   if ! command -v curl >/dev/null 2>&1; then
     return 1
   fi
+  local effective_token="${KG_TOKEN:-}"
+  if [ -z "${effective_token}" ] && [ -n "${SCRIPT_DIR:-}" ] && is_loopback_url "${KG_URL}"; then
+    effective_token="$(read_dotenv_value "${SCRIPT_DIR}/../.env" "KG_API_TOKEN" || true)"
+  fi
   local cfg_lines=()
-  if [ -n "${KG_TOKEN:-}" ]; then
-    cfg_lines+=("header = \"Authorization: Bearer $(escape_curl_cfg_val "${KG_TOKEN}")\"")
+  if [ -n "${effective_token}" ]; then
+    cfg_lines+=("header = \"Authorization: Bearer $(escape_curl_cfg_val "${effective_token}")\"")
   fi
   if [ -n "${KG_CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${KG_CF_ACCESS_CLIENT_SECRET:-}" ]; then
     cfg_lines+=("header = \"CF-Access-Client-Id: $(escape_curl_cfg_val "${KG_CF_ACCESS_CLIENT_ID}")\"")
@@ -223,6 +266,12 @@ elif [ "${dl_rc}" -ne 2 ] && [ "${KG_WAIT_SECONDS}" -gt 0 ]; then
       break
     fi
   done
+fi
+
+if [ "${dl_rc}" -eq 2 ]; then
+  echo "[install-kg] Refusing to fall back to GitHub Releases after ${KG_URL%/}/cli/kg.mjs rejected authentication." >&2
+  echo "  Set KG_TOKEN to match KG_API_TOKEN (and KG_CF_ACCESS_CLIENT_ID / KG_CF_ACCESS_CLIENT_SECRET if Cloudflare Access is enabled), then re-run." >&2
+  exit 1
 fi
 
 if [ -z "${installed_from}" ] && [ -n "${LOCAL_BUNDLE}" ] && [ -f "${LOCAL_BUNDLE}" ]; then

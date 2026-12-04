@@ -43,7 +43,7 @@ Paste the generated token into `.env` as `KG_API_TOKEN=<your-token>` (keep `.env
 3. Paste it into `.env` as `CLOUDFLARE_TUNNEL_TOKEN=<your-tunnel-token>`.
 4. In the tunnel's **Public Hostname** tab, add a route:
    - **Subdomain / Domain:** e.g. `kg.yourdomain.com`
-   - **Service Type:** `HTTP`
+   - **Service Type:** `HTTP` — **must be `HTTP`, NOT `HTTPS`!** Cloudflare terminates TLS at the edge; `kg-mcp` listens on plain HTTP inside Docker. Selecting `HTTPS` causes `502 Bad Gateway` (`tls: first record does not look like a TLS handshake`).
    - **URL:** `kg-mcp:8787` *(use `127.0.0.1:8787` instead if you run `cloudflared` natively on Windows rather than via Docker Compose)*
 
 ---
@@ -68,7 +68,7 @@ Start FalkorDB + `kg-mcp` + `cloudflared` together:
 docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --build --remove-orphans
 ```
 
-> **Windows Tray note:** Once `.env` contains both `KG_API_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN`, restarting [`kg-tray.ps1`](../scripts/windows/kg-tray.ps1) automatically picks up `docker-compose.cloudflare.yml` and authenticates its local health checks and `kg watch` syncs. If you later remove `CLOUDFLARE_TUNNEL_TOKEN` from `.env`, restart the tray and click **Start KG** (it passes `--remove-orphans` to tear down `cloudflared`).
+> **Windows Tray note:** Once `.env` contains both `KG_API_TOKEN` and `CLOUDFLARE_TUNNEL_TOKEN`, [`kg-tray.ps1`](../scripts/windows/kg-tray.ps1) automatically reloads `.env`, switches to `docker-compose.cloudflare.yml`, and authenticates its local health checks and `kg watch` syncs. Click **Start KG** or **Rebuild & Restart KG** after editing `.env` to apply the overlay (it passes `--remove-orphans`, so removing `CLOUDFLARE_TUNNEL_TOKEN` later also tears down `cloudflared`).
 
 Verify locally:
 ```bash
@@ -90,6 +90,18 @@ kg health
 
 ---
 
+## Token Reference (Don't Mix These Up)
+
+This setup uses up to **three** distinct credentials — keep each in its own variable:
+
+| Token / Variable | Where It Goes | Format | Purpose |
+|---|---|---|---|
+| `KG_API_TOKEN` ↔ `KG_TOKEN` | Server `.env` (`KG_API_TOKEN`) and every local/remote client (`KG_TOKEN`) | 64-char hex (generated in Step 1) | Bearer token verified by `kg-mcp` (`Authorization: Bearer <token>`). |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Server `.env` **only** | Long base64 JWT (`eyJ...`) | Authenticates the `cloudflared` container to Cloudflare. Never given to clients. |
+| `KG_CF_ACCESS_CLIENT_ID` + `KG_CF_ACCESS_CLIENT_SECRET` | Remote clients **only** (when Step 3 is enabled) | `<hex>.access` + secret | Cloudflare Access edge auth headers (`CF-Access-Client-Id` / `CF-Access-Client-Secret`). **Do not put the `*.access` ID in `KG_TOKEN`.** |
+
+---
+
 ## Step 5 — Configure Local & Remote Agents
 
 ### Local PC (`kg` CLI)
@@ -100,30 +112,35 @@ Set `KG_TOKEN` in your user environment (so local `kg` calls against `http://127
 [Environment]::SetEnvironmentVariable("KG_TOKEN", "<your-KG_API_TOKEN>", "User")
 ```
 
-*(Restart open terminals/IDEs after setting a User env var. Prefer `KG_TOKEN` over `--token` so secrets do not appear in shell history or process lists.)*
+*(Restart open terminals/IDEs after setting a User env var. Prefer `KG_TOKEN` over `--token` so secrets do not appear in shell history or process lists. Local `127.0.0.1:8787` calls do not need `KG_CF_ACCESS_*` headers.)*
 
-### Remote / Cloud AI Sessions (e.g. Antigravity Remote VMs)
-1. Allow outbound HTTPS to `kg.yourdomain.com` in your cloud session settings (add `kg.yourdomain.com` to `allowed_hosts`, or use Turbo mode).
-2. Set environment variables in the remote session:
+### Remote / Cloud AI Sessions (e.g. Antigravity Remote VMs, Cloud Agents)
+
+To let a cloud session read and write your local KG, give it:
+
+1. **Outbound HTTPS access** to your tunnel hostname (e.g. add `kg.yourdomain.com` to `allowed_hosts` / network allowlist, or use Turbo mode). Your local PC and Docker Desktop must be awake and running.
+2. **Environment variables / secrets** in the cloud session:
    ```bash
-   export KG_URL=https://kg.yourdomain.com
-   export KG_TOKEN="<your-KG_API_TOKEN>"
-   export KG_ACTOR=agent:antigravity
-   # If using Cloudflare Access Service Tokens (both must be set together):
-   export KG_CF_ACCESS_CLIENT_ID="<client-id>"
+   export KG_URL=https://kg.yourdomain.com         # no trailing /mcp
+   export KG_TOKEN="<your-64-char-KG_API_TOKEN>"   # matches .env KG_API_TOKEN
+   export KG_ACTOR=agent:antigravity               # required for writes
+   # Only if you enabled Cloudflare Access in Step 3 (both must be set together):
+   export KG_CF_ACCESS_CLIENT_ID="<id>.access"
    export KG_CF_ACCESS_CLIENT_SECRET="<client-secret>"
    ```
-3. Install `kg` from your tunneled endpoint using `scripts/install-kg.sh` (which feeds auth headers via `curl --config -` without following redirects), or directly via `curl`:
+3. **Bootstrap `kg` inside the cloud VM** (requires Node.js 22+; no git clone needed). Either run `bash scripts/install-kg.sh`, or pull `kg` directly from your tunneled server using `curl --config -` (so tokens stay out of `ps`/process args):
    ```bash
-   bash scripts/install-kg.sh
-   # Or manually without cloning:
    mkdir -p ~/.local/bin
-   printf 'header = "Authorization: Bearer %s"\n' "$KG_TOKEN" | \
-     curl -fsS --config - "${KG_URL}/cli/kg.mjs" -o ~/.local/bin/kg
-   # If Cloudflare Access is also enabled, add:
-   #   header = "CF-Access-Client-Id: $KG_CF_ACCESS_CLIENT_ID"
-   #   header = "CF-Access-Client-Secret: $KG_CF_ACCESS_CLIENT_SECRET"
+   {
+     printf 'header = "Authorization: Bearer %s"\n' "$KG_TOKEN"
+     if [ -n "${KG_CF_ACCESS_CLIENT_ID:-}" ] && [ -n "${KG_CF_ACCESS_CLIENT_SECRET:-}" ]; then
+       printf 'header = "CF-Access-Client-Id: %s"\n' "$KG_CF_ACCESS_CLIENT_ID"
+       printf 'header = "CF-Access-Client-Secret: %s"\n' "$KG_CF_ACCESS_CLIENT_SECRET"
+     fi
+   } | curl -fsS --config - "${KG_URL}/cli/kg.mjs" -o ~/.local/bin/kg
    chmod +x ~/.local/bin/kg
+   export PATH="$HOME/.local/bin:$PATH"
+   kg health
    kg brief --summary
    ```
 
@@ -146,3 +163,15 @@ Set `KG_TOKEN` in your user environment (so local `kg` calls against `http://127
 }
 ```
 *(Omit the `CF-Access-*` header lines if you did not enable Cloudflare Access in Step 3.)*
+
+---
+
+## Troubleshooting
+
+| Symptom | Likely Cause | Fix |
+|---|---|---|
+| `502 Bad Gateway` and `cloudflared` logs `tls: first record does not look like a TLS handshake` | Tunnel Public Hostname Service Type is set to `HTTPS` (`https://kg-mcp:8787`) | Change Service Type in Cloudflare Zero Trust → Tunnels → Public Hostname to **`HTTP`** (`http://kg-mcp:8787`). |
+| `401 UNAUTHORIZED` (`Missing or invalid Bearer token`) | `KG_TOKEN` is unset, stale, or set to a Cloudflare Access `*.access` ID instead of `KG_API_TOKEN` | Set `KG_TOKEN` to the exact `KG_API_TOKEN` in `.env`, then restart open terminals/IDEs. |
+| `302` redirect to a Cloudflare Access login page | Cloudflare Access is enabled on the hostname, but `KG_CF_ACCESS_CLIENT_ID` / `KG_CF_ACCESS_CLIENT_SECRET` are missing or mismatched | Set **both** `KG_CF_ACCESS_CLIENT_ID` and `KG_CF_ACCESS_CLIENT_SECRET` in the remote session (and verify the Service Auth policy matches the application domain). |
+| `repo-graphs-cloudflared` container is not running | Stack was started without `-f docker-compose.cloudflare.yml`, or `.env` was missing `KG_API_TOKEN` / `CLOUDFLARE_TUNNEL_TOKEN` | Ensure both tokens are in `.env`, then run `docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --remove-orphans` (or click **Start KG** in the Windows tray). |
+| `kg` exits with code `3` (`SERVER_UNREACHABLE`) from a cloud VM | Outbound HTTPS to your tunnel domain is blocked, or your local PC / Docker Desktop is offline | Allowlist your tunnel hostname in the cloud session and verify `docker ps` shows `repo-graphs-mcp` (healthy) and `repo-graphs-cloudflared` (running) on your local PC. |

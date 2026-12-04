@@ -155,31 +155,64 @@ function Read-DotEnvValue {
 
 $DotEnvPath = Join-Path $RepoRoot ".env"
 $CloudflareComposeFile = Join-Path $RepoRoot "docker-compose.cloudflare.yml"
-$ServerApiToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_API_TOKEN)) { $env:KG_API_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_API_TOKEN" }
-$CloudflareTunnelToken = if (-not [string]::IsNullOrWhiteSpace($env:CLOUDFLARE_TUNNEL_TOKEN)) { $env:CLOUDFLARE_TUNNEL_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "CLOUDFLARE_TUNNEL_TOKEN" }
-$ComposeBaseArgs = if ((Test-Path $CloudflareComposeFile) -and (-not [string]::IsNullOrWhiteSpace($CloudflareTunnelToken)) -and (-not [string]::IsNullOrWhiteSpace($ServerApiToken))) {
-    "compose -f docker-compose.yml -f docker-compose.cloudflare.yml"
-} else {
-    "compose"
-}
-$TrayApiToken = if (-not [string]::IsNullOrWhiteSpace($ServerApiToken)) {
-    $ServerApiToken
-} elseif (-not [string]::IsNullOrWhiteSpace($env:KG_TOKEN)) {
-    $env:KG_TOKEN.Trim()
-} else {
-    $null
-}
+$script:ComposeBaseArgs = "compose"
+$script:TrayApiToken = $null
+$script:LastDotEnvSignature = $null
 
 $HttpClient = New-Object System.Net.Http.HttpClient
 $HttpClient.Timeout = [TimeSpan]::FromSeconds(2)
-if (-not [string]::IsNullOrWhiteSpace($TrayApiToken)) {
-    try {
-        $HttpClient.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $TrayApiToken)
-    } catch {
-        Write-TrayLog "Warning: ignoring invalid Bearer token format for tray health client: $($_.Exception.Message)"
-        $TrayApiToken = $null
+
+function Sync-TrayEnvConfig {
+    param([switch]$Force)
+
+    $envExists = Test-Path $DotEnvPath
+    $dotEnvStamp = if ($envExists) {
+        try { (Get-Item -Path $DotEnvPath).LastWriteTimeUtc.Ticks.ToString() } catch { "exists" }
+    } else {
+        "missing"
+    }
+    $cfFileFlag = if (Test-Path $CloudflareComposeFile) { "1" } else { "0" }
+    $hadPreviousConfig = ($null -ne $script:LastDotEnvSignature)
+    $sig = "$dotEnvStamp|$cfFileFlag|$($env:KG_API_TOKEN)|$($env:CLOUDFLARE_TUNNEL_TOKEN)|$($env:KG_TOKEN)"
+    if (-not $Force.IsPresent -and $sig -eq $script:LastDotEnvSignature) {
+        return
+    }
+    $script:LastDotEnvSignature = $sig
+
+    $serverApiToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_API_TOKEN)) { $env:KG_API_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_API_TOKEN" }
+    $cloudflareTunnelToken = if (-not [string]::IsNullOrWhiteSpace($env:CLOUDFLARE_TUNNEL_TOKEN)) { $env:CLOUDFLARE_TUNNEL_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "CLOUDFLARE_TUNNEL_TOKEN" }
+
+    $newComposeBaseArgs = if (($cfFileFlag -eq "1") -and (-not [string]::IsNullOrWhiteSpace($cloudflareTunnelToken)) -and (-not [string]::IsNullOrWhiteSpace($serverApiToken))) {
+        "compose -f docker-compose.yml -f docker-compose.cloudflare.yml"
+    } else {
+        "compose"
+    }
+    $newTrayApiToken = if (-not [string]::IsNullOrWhiteSpace($serverApiToken)) {
+        $serverApiToken
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:KG_TOKEN)) {
+        $env:KG_TOKEN.Trim()
+    } else {
+        $null
+    }
+
+    if ($hadPreviousConfig -and $newComposeBaseArgs -ne $script:ComposeBaseArgs) {
+        Write-TrayLog "Updated Docker Compose mode from .env: docker $newComposeBaseArgs"
+    }
+    $script:ComposeBaseArgs = $newComposeBaseArgs
+    $script:TrayApiToken = $newTrayApiToken
+
+    $HttpClient.DefaultRequestHeaders.Authorization = $null
+    if (-not [string]::IsNullOrWhiteSpace($script:TrayApiToken)) {
+        try {
+            $HttpClient.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $script:TrayApiToken)
+        } catch {
+            Write-TrayLog "Warning: ignoring invalid Bearer token format for tray health client: $($_.Exception.Message)"
+            $script:TrayApiToken = $null
+        }
     }
 }
+
+Sync-TrayEnvConfig -Force
 
 # Mutable UI and async task state
 $State = @{
@@ -355,7 +388,7 @@ function Invoke-KgDockerAction {
     param(
         [string]$ActionName,
         [string]$BusyLabel,
-        [string]$DockerArgs,
+        [string]$ComposeSubArgs,
         [bool]$QuitAfter = $false
     )
 
@@ -363,15 +396,18 @@ function Invoke-KgDockerAction {
         return
     }
 
+    Sync-TrayEnvConfig
+    $dockerArgs = "$($script:ComposeBaseArgs) $ComposeSubArgs"
+
     $State.StartupPending = $false
     $State.Busy = $true
     $State.BusyLabel = $BusyLabel
     $State.ActiveActionName = $ActionName
     $State.QuitAfterAction = $QuitAfter
 
-    Write-TrayLog "Running action '$ActionName': docker $DockerArgs"
+    Write-TrayLog "Running action '$ActionName': docker $dockerArgs"
     try {
-        $State.ActiveProcess = Start-HiddenDockerProcess -DockerArgs $DockerArgs -LogOutput $true
+        $State.ActiveProcess = Start-HiddenDockerProcess -DockerArgs $dockerArgs -LogOutput $true
     } catch {
         Write-TrayLog "Failed to launch docker for '$ActionName': $($_.Exception.Message)"
         $State.Busy = $false
@@ -409,6 +445,7 @@ function Start-HiddenKgSyncOnce {
         }
         return
     }
+    Sync-TrayEnvConfig
     try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = "$env:SystemRoot\System32\cmd.exe"
@@ -416,8 +453,8 @@ function Start-HiddenKgSyncOnce {
         $psi.WorkingDirectory = $RepoRoot
         $psi.UseShellExecute = $false
         $psi.CreateNoWindow = $true
-        if (-not [string]::IsNullOrWhiteSpace($TrayApiToken)) {
-            $psi.EnvironmentVariables["KG_TOKEN"] = $TrayApiToken
+        if (-not [string]::IsNullOrWhiteSpace($script:TrayApiToken)) {
+            $psi.EnvironmentVariables["KG_TOKEN"] = $script:TrayApiToken
         }
         $proc = New-Object System.Diagnostics.Process
         $proc.StartInfo = $psi
@@ -486,23 +523,24 @@ $ItemSyncNow.Add_Click({
 })
 
 $ItemStart.Add_Click({
-    Invoke-KgDockerAction -ActionName "Start KG" -BusyLabel "Starting KG..." -DockerArgs "$ComposeBaseArgs up -d --remove-orphans"
+    Invoke-KgDockerAction -ActionName "Start KG" -BusyLabel "Starting KG..." -ComposeSubArgs "up -d --remove-orphans"
 })
 
 $ItemRestart.Add_Click({
-    Invoke-KgDockerAction -ActionName "Restart KG" -BusyLabel "Restarting KG..." -DockerArgs "$ComposeBaseArgs restart"
+    Invoke-KgDockerAction -ActionName "Restart KG" -BusyLabel "Restarting KG..." -ComposeSubArgs "restart"
 })
 
 $ItemRebuild.Add_Click({
-    Invoke-KgDockerAction -ActionName "Rebuild & Restart KG" -BusyLabel "Rebuilding KG..." -DockerArgs "$ComposeBaseArgs up -d --build --remove-orphans"
+    Invoke-KgDockerAction -ActionName "Rebuild & Restart KG" -BusyLabel "Rebuilding KG..." -ComposeSubArgs "up -d --build --remove-orphans"
 })
 
 $ItemStop.Add_Click({
-    Invoke-KgDockerAction -ActionName "Stop KG" -BusyLabel "Stopping KG..." -DockerArgs "$ComposeBaseArgs stop"
+    Invoke-KgDockerAction -ActionName "Stop KG" -BusyLabel "Stopping KG..." -ComposeSubArgs "stop"
 })
 
 $ItemLogs.Add_Click({
-    Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -WorkingDirectory $RepoRoot -ArgumentList "/k docker $ComposeBaseArgs logs -f --tail=100" | Out-Null
+    Sync-TrayEnvConfig
+    Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -WorkingDirectory $RepoRoot -ArgumentList "/k docker $($script:ComposeBaseArgs) logs -f --tail=100" | Out-Null
 })
 
 $ItemTrayLog.Add_Click({
@@ -531,7 +569,7 @@ $ItemQuitTray.Add_Click({
 })
 
 $ItemStopAndQuit.Add_Click({
-    Invoke-KgDockerAction -ActionName "Stop KG & Quit" -BusyLabel "Stopping KG..." -DockerArgs "$ComposeBaseArgs stop" -QuitAfter $true
+    Invoke-KgDockerAction -ActionName "Stop KG & Quit" -BusyLabel "Stopping KG..." -ComposeSubArgs "stop" -QuitAfter $true
 })
 
 $NotifyIcon.Add_DoubleClick({
@@ -596,9 +634,9 @@ $Timer.Add_Tick({
                 if ($probeCode -eq 0) {
                     $State.StartupPending = $false
                     if ($Build.IsPresent) {
-                        Invoke-KgDockerAction -ActionName "Startup Build & Start" -BusyLabel "Building & starting KG..." -DockerArgs "$ComposeBaseArgs up -d --build --remove-orphans"
+                        Invoke-KgDockerAction -ActionName "Startup Build & Start" -BusyLabel "Building & starting KG..." -ComposeSubArgs "up -d --build --remove-orphans"
                     } else {
-                        Invoke-KgDockerAction -ActionName "Startup Start" -BusyLabel "Starting KG..." -DockerArgs "$ComposeBaseArgs up -d --remove-orphans"
+                        Invoke-KgDockerAction -ActionName "Startup Start" -BusyLabel "Starting KG..." -ComposeSubArgs "up -d --remove-orphans"
                     }
                     return
                 }
@@ -725,6 +763,7 @@ $Timer.Add_Tick({
 
     if ($now -ge $State.NextHealthCheckAt) {
         try {
+            Sync-TrayEnvConfig
             $State.HealthTask = $HttpClient.GetAsync($HealthUrl)
         } catch {
             $State.HealthTask = $null
