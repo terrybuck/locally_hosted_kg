@@ -127,6 +127,52 @@ function Install-GlobalAntigravitySkill {
     Write-Host "Installed skill  : $TargetSkill (from $skillSource)" -ForegroundColor Green
 }
 
+function Read-DotEnvValue {
+    param(
+        [string]$EnvPath,
+        [string]$Key
+    )
+    if (-not (Test-Path $EnvPath)) {
+        return $null
+    }
+    $result = $null
+    foreach ($line in Get-Content -Path $EnvPath -ErrorAction SilentlyContinue) {
+        $trimmed = $line.Trim()
+        if (-not $trimmed -or $trimmed.StartsWith("#")) { continue }
+        if ($trimmed -match '^export\s+(.+)$') {
+            $trimmed = $Matches[1].Trim()
+        }
+        $idx = $trimmed.IndexOf("=")
+        if ($idx -lt 1) { continue }
+        if ($trimmed.Substring(0, $idx).Trim() -ne $Key) { continue }
+        $rawVal = $trimmed.Substring($idx + 1).Trim()
+        if ($rawVal.Length -ge 2 -and (($rawVal.StartsWith('"') -and $rawVal.EndsWith('"')) -or ($rawVal.StartsWith("'") -and $rawVal.EndsWith("'")))) {
+            $result = $rawVal.Substring(1, $rawVal.Length - 2).Trim()
+        } else {
+            $result = ($rawVal -replace '\s+#.*$', '').Trim()
+        }
+    }
+    return $result
+}
+
+function Test-LoopbackUrl {
+    param([string]$Url)
+    try {
+        $uri = [System.Uri]$Url
+        return ($uri.Host -eq "127.0.0.1" -or $uri.Host -eq "localhost" -or $uri.Host -eq "::1" -or $uri.Host -eq "[::1]")
+    } catch {
+        return $false
+    }
+}
+
+$EffectiveKgToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_TOKEN)) {
+    $env:KG_TOKEN.Trim()
+} elseif (Test-LoopbackUrl -Url $ServerUrl) {
+    Read-DotEnvValue -EnvPath (Join-Path $RepoRoot ".env") -Key "KG_API_TOKEN"
+} else {
+    $null
+}
+
 function Try-DownloadCliBundle {
     param(
         [string]$Url,
@@ -144,8 +190,8 @@ function Try-DownloadCliBundle {
         if ($SendAuthHeaders.IsPresent) {
             $reqParams["MaximumRedirection"] = 0
             $headers = @{}
-            if (-not [string]::IsNullOrWhiteSpace($env:KG_TOKEN)) {
-                $headers["Authorization"] = "Bearer $($env:KG_TOKEN.Trim())"
+            if (-not [string]::IsNullOrWhiteSpace($EffectiveKgToken)) {
+                $headers["Authorization"] = "Bearer $EffectiveKgToken"
             }
             if (-not [string]::IsNullOrWhiteSpace($env:KG_CF_ACCESS_CLIENT_ID) -and -not [string]::IsNullOrWhiteSpace($env:KG_CF_ACCESS_CLIENT_SECRET)) {
                 $headers["CF-Access-Client-Id"] = $env:KG_CF_ACCESS_CLIENT_ID.Trim()
@@ -216,6 +262,10 @@ try {
                 break
             }
         }
+    }
+
+    if ($dlStatus -eq "auth_failed") {
+        throw "Refusing to fall back to GitHub Releases after $bundleUrl rejected authentication. Set KG_TOKEN to match KG_API_TOKEN in .env (and KG_CF_ACCESS_CLIENT_ID/SECRET if Cloudflare Access is enabled), then re-run."
     }
 
     # 2. Fallback to local repo build output
