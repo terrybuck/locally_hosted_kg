@@ -1,10 +1,10 @@
 {
   "graph": "repo_graphs",
-  "last_seq": 76,
-  "generated_at": "2026-12-01T20:37:40.871Z",
+  "last_seq": 97,
+  "generated_at": "2026-12-04T17:37:05.572Z",
   "counts": {
-    "nodes": 37,
-    "edges": 50
+    "nodes": 42,
+    "edges": 70
   },
   "nodes": [
     {
@@ -99,6 +99,81 @@
         "updated_at": "2026-12-01T20:37:40.190Z",
         "updated_by": "agent:antigravity",
         "valid_from": "2026-12-01T20:37:40.190Z"
+      }
+    },
+    {
+      "id": "act:jev-cli-and-docs",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "kg relevant \"<query>\" works against running Jev sidecar and degrades cleanly to deterministic search when sidecar is stopped",
+          "README.md, .env.example, and AGENTS.md document opt-in docker-compose.jev.yml setup and env vars",
+          "All deterministic quality gates pass"
+        ],
+        "created_at": "2026-12-04T17:36:59.271Z",
+        "created_by": "agent:antigravity",
+        "description": "Add kg relevant \"<query>\" [--graph G] [--max-nodes N] [--recent \"...\"] to packages/kg-cli calling KG_JEV_URL (default http://127.0.0.1:8788/retrieve) with transparent fallback to deterministic search_nodes + get_frontier when the sidecar is not running. Document docker-compose.jev.yml opt-in setup, env vars, and how ai_ide / Copilot / Antigravity consume it in README.md, .env.example, and AGENTS.md.",
+        "evidence": "",
+        "id": "act:jev-cli-and-docs",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p2",
+        "status": "open",
+        "title": "Add kg relevant CLI command, setup docs, and agent integration guide",
+        "updated_at": "2026-12-04T17:36:59.271Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-04T17:36:59.271Z"
+      }
+    },
+    {
+      "id": "act:jev-deterministic-primitives",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "get_node_index returns graph seq + compact node rows with >=10x byte reduction vs full snapshot.json",
+          "hydrate_nodes deterministically returns full canonical nodes, auto-expands 1-hop SUPERSEDES/GOVERNED_BY/DEPENDS_ON edges, and includes pinned active Constraints",
+          "Both tools exposed in packages/mcp-server/src/read-tools.ts with unit and integration tests",
+          "All deterministic quality gates (lint, CRAP <= 6, invariants, mutation) pass"
+        ],
+        "created_at": "2026-12-04T17:36:59.211Z",
+        "created_by": "agent:antigravity",
+        "description": "Add two zero-LLM, deterministic read primitives to @repo-graphs/core and packages/mcp-server/src/read-tools.ts: (1) get_node_index(graph, { include_done?, labels? }) returning graph seq + compact 1-line node summaries (id, label, status, title, short summary) for cheap caching and fast selection; (2) hydrate_nodes(graph, { ids, expand_edges?, include_pinned? }) returning exact canonical node payloads, auto-expanded 1-hop SUPERSEDES / GOVERNED_BY / DEPENDS_ON edges, and always-pinned active Constraints / accepted Decisions.",
+        "evidence": "",
+        "id": "act:jev-deterministic-primitives",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p1",
+        "status": "open",
+        "title": "Add deterministic get_node_index and hydrate_nodes read tools to core and kg-mcp",
+        "updated_at": "2026-12-04T17:36:59.211Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-04T17:36:59.211Z"
+      }
+    },
+    {
+      "id": "act:jev-sidecar-service",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "docker-compose.jev.yml binds strictly to 127.0.0.1:8788 and keeps core docker-compose.yml 100% LLM-free and offline-capable",
+          "Pluggable fast-tier backend supports Gemini API and OpenAI-compatible/Ollama endpoints via env config",
+          "Selector enforces strict ID-only + confidence JSON output; canonical payloads come exclusively from hydrate_nodes",
+          "In-memory index cache keys on graph seq; automatic deterministic fallback on LLM outage, missing key, or ambiguous confidence",
+          "POST /retrieve and MCP retrieve_context return { nodes, edges, pinned_ids, selected_ids, confidence, stats } and pass all quality gates"
+        ],
+        "created_at": "2026-12-04T17:36:59.241Z",
+        "created_by": "agent:antigravity",
+        "description": "Create packages/jev-retriever as a separate, opt-in sidecar service bound strictly to 127.0.0.1:8788 via docker-compose.jev.yml (mirroring docker-compose.cloudflare.yml). Talks to kg-mcp strictly over HTTP (http://kg-mcp:8787), caches get_node_index by graph seq, calls a pluggable fast-tier LLM backend (Gemini API e.g. gemini-3.5-flash-lite, or OpenAI-compatible / Ollama endpoint) to select ONLY { node_ids[], confidence } (never rewriting node payloads), hydrates via hydrate_nodes, and exposes POST /retrieve plus optional MCP retrieve_context. Falls back deterministically to search_nodes + get_frontier when the fast LLM is unavailable, unconfigured, or returns confidence='ambiguous'.",
+        "evidence": "",
+        "id": "act:jev-sidecar-service",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p1",
+        "status": "open",
+        "title": "Build opt-in packages/jev-retriever sidecar and docker-compose.jev.yml overlay",
+        "updated_at": "2026-12-04T17:36:59.241Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-04T17:36:59.241Z"
       }
     },
     {
@@ -245,6 +320,32 @@
         "updated_at": "2026-12-01T20:37:40.136Z",
         "updated_by": "agent:antigravity",
         "valid_from": "2026-12-01T20:37:40.136Z"
+      }
+    },
+    {
+      "id": "act:ws-jev-retriever",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "dec:jev-retriever-sidecar approved by human",
+          "Deterministic get_node_index and hydrate_nodes read tools shipped in @repo-graphs/core and kg-mcp",
+          "Opt-in packages/jev-retriever sidecar + docker-compose.jev.yml (127.0.0.1:8788) shipped with pluggable Gemini and OpenAI-compatible/Ollama backends and deterministic fallback",
+          "kg relevant CLI command works end-to-end with graceful deterministic fallback when sidecar is stopped",
+          "All deterministic CI quality gates (lint, duplication, invariants, coverage, CRAP <= 6, mutation) pass"
+        ],
+        "created_at": "2026-12-04T17:36:59.162Z",
+        "created_by": "agent:antigravity",
+        "description": "Deliver token-efficient, lossless KG context retrieval across all interaction points (ai_ide, kg CLI, Antigravity, Copilot CLI, opencode) while keeping falkordb and kg-mcp 100% deterministic and LLM-free. Splits cleanly into deterministic index/hydration primitives in kg-mcp, an opt-in sidecar container (packages/jev-retriever + docker-compose.jev.yml), and kg relevant CLI integration.",
+        "evidence": "",
+        "id": "act:ws-jev-retriever",
+        "kind": "workstream",
+        "origin": "user",
+        "priority": "p1",
+        "status": "open",
+        "title": "Workstream: Opt-in Jev Fast-Tier KG Retriever Sidecar",
+        "updated_at": "2026-12-04T17:36:59.162Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-04T17:36:59.162Z"
       }
     },
     {
@@ -543,6 +644,27 @@
         "updated_at": "2026-12-01T20:37:39.814Z",
         "updated_by": "agent:antigravity",
         "valid_from": "2026-12-01T20:37:39.814Z"
+      }
+    },
+    {
+      "id": "dec:jev-retriever-sidecar",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Option A — Embed fast-tier LLM calls and API keys inside kg-mcp (rejected: breaks deterministic offline core invariant and duplicates model config)",
+          "Option B — Opt-in sidecar inside locally_hosted_kg (packages/jev-retriever + docker-compose.jev.yml) talking to kg-mcp strictly over HTTP (selected: zero core coupling, one stack/CLI, trivial to lift into a standalone repo later)",
+          "Option C — Separate standalone repository/service from day one (deferred: extra ops/CI overhead unless Jev later retrieves across non-KG sources)"
+        ],
+        "created_at": "2026-12-04T17:36:59.115Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:jev-retriever-sidecar",
+        "rationale": "Keep locally_hosted_kg (falkordb + kg-mcp) 100% deterministic, offline-capable, and free of LLM keys while cutting smart-model KG token spend by ~70-90% on large graphs. Add two deterministic read primitives (get_node_index, hydrate_nodes) to @repo-graphs/core and kg-mcp, and run an opt-in sidecar container (packages/jev-retriever on 127.0.0.1:8788 via docker-compose.jev.yml, mirroring docker-compose.cloudflare.yml) that talks to kg-mcp strictly over HTTP. The sidecar caches get_node_index by graph seq, calls a pluggable fast-tier LLM (Gemini API e.g. gemini-3.5-flash-lite, or OpenAI-compatible / Ollama) to return ONLY { node_ids[], confidence } (never rewriting node payloads), and deterministically hydrates canonical nodes, 1-hop safety edges (SUPERSEDES, GOVERNED_BY, DEPENDS_ON), and always-pinned Constraints / accepted Decisions—falling back to deterministic search_nodes + get_frontier if the fast LLM is unavailable, unconfigured, or ambiguous.",
+        "source_ref": "docker-compose.cloudflare.yml",
+        "status": "proposed",
+        "title": "Opt-in Jev fast-tier KG retriever sidecar (packages/jev-retriever + docker-compose.jev.yml)",
+        "updated_at": "2026-12-04T17:36:59.115Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-04T17:36:59.115Z"
       }
     },
     {
@@ -935,6 +1057,171 @@
       }
     },
     {
+      "src": "act:jev-cli-and-docs",
+      "type": "DEPENDS_ON",
+      "dst": "act:jev-sidecar-service",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.684Z",
+        "reason": "CLI kg relevant targets the running Jev sidecar endpoint",
+        "updated_at": "2026-12-04T17:36:59.684Z"
+      }
+    },
+    {
+      "src": "act:jev-cli-and-docs",
+      "type": "PART_OF",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.271Z"
+      }
+    },
+    {
+      "src": "act:jev-cli-and-docs",
+      "type": "TOUCHES",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.709Z",
+        "intent": "modify",
+        "updated_at": "2026-12-04T17:36:59.709Z"
+      }
+    },
+    {
+      "src": "act:jev-cli-and-docs",
+      "type": "TOUCHES",
+      "dst": "art:README.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.732Z",
+        "intent": "modify",
+        "updated_at": "2026-12-04T17:36:59.732Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.423Z",
+        "updated_at": "2026-12-04T17:36:59.423Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "IMPLEMENTS",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.393Z",
+        "updated_at": "2026-12-04T17:36:59.393Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "PART_OF",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.211Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "TOUCHES",
+      "dst": "art:packages/core",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.448Z",
+        "intent": "modify",
+        "updated_at": "2026-12-04T17:36:59.448Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "TOUCHES",
+      "dst": "art:packages/mcp-server",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.473Z",
+        "intent": "modify",
+        "updated_at": "2026-12-04T17:36:59.473Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "DEPENDS_ON",
+      "dst": "act:jev-deterministic-primitives",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.500Z",
+        "reason": "Sidecar relies on get_node_index and hydrate_nodes over HTTP",
+        "updated_at": "2026-12-04T17:36:59.500Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "DEPENDS_ON",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.530Z",
+        "reason": "Requires human approval of dec:jev-retriever-sidecar ADR",
+        "updated_at": "2026-12-04T17:36:59.530Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.624Z",
+        "updated_at": "2026-12-04T17:36:59.624Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.583Z",
+        "updated_at": "2026-12-04T17:36:59.583Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "IMPLEMENTS",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.555Z",
+        "updated_at": "2026-12-04T17:36:59.555Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "PART_OF",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.241Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "TOUCHES",
+      "dst": "art:docker-compose.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.660Z",
+        "intent": "modify",
+        "updated_at": "2026-12-04T17:36:59.660Z"
+      }
+    },
+    {
       "src": "act:per-repo-kg-sync",
       "type": "GOVERNED_BY",
       "dst": "con:human-gated-decisions",
@@ -1218,6 +1505,45 @@
       "props": {
         "actor": "agent:antigravity",
         "created_at": "2026-12-01T20:37:40.136Z"
+      }
+    },
+    {
+      "src": "act:ws-jev-retriever",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.367Z",
+        "updated_at": "2026-12-04T17:36:59.367Z"
+      }
+    },
+    {
+      "src": "act:ws-jev-retriever",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.337Z",
+        "updated_at": "2026-12-04T17:36:59.337Z"
+      }
+    },
+    {
+      "src": "act:ws-jev-retriever",
+      "type": "GOVERNED_BY",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.308Z",
+        "updated_at": "2026-12-04T17:36:59.308Z"
+      }
+    },
+    {
+      "src": "act:ws-jev-retriever",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-04T17:36:59.162Z"
       }
     },
     {
