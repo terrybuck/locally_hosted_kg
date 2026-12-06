@@ -1,10 +1,10 @@
 {
   "graph": "repo_graphs",
-  "last_seq": 76,
-  "generated_at": "2026-12-01T20:37:40.871Z",
+  "last_seq": 102,
+  "generated_at": "2026-12-06T19:41:02.711Z",
   "counts": {
-    "nodes": 37,
-    "edges": 50
+    "nodes": 49,
+    "edges": 70
   },
   "nodes": [
     {
@@ -19,8 +19,8 @@
         "completed_at": "2026-12-01T20:37:40.049Z",
         "created_at": "2026-12-01T20:37:40.049Z",
         "created_by": "agent:antigravity",
-        "description": "Initial containerized FalkorDB + Streamable HTTP MCP server, append-only fsync event log, deterministic guardrails, and initial project graph.",
-        "evidence": "Core foundation: packages/core, packages/mcp-server, packages/cli, docker-compose.yml",
+        "description": "Initial containerized FalkorDB + Streamable HTTP MCP server, append-only fsync event log, deterministic guardrails, and seeded ai_ide graph.",
+        "evidence": "Commits 706bb06, 5ce36fa, f1dd7ba: packages/core, packages/mcp-server, packages/cli, docker-compose.yml, graphs/ai_ide",
         "id": "act:core-kg-mcp",
         "kind": "workstream",
         "origin": "seed",
@@ -151,6 +151,52 @@
       }
     },
     {
+      "id": "act:reenable-cf-access-edge-auth",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Cloudflare Access self-hosted app recreated on kg.cognitions.net with both a Service Auth policy (Service Token) and an Allow policy (owner email)",
+          "Remote cloud VM connects cleanly via kg health using KG_TOKEN + KG_CF_ACCESS_CLIENT_ID + KG_CF_ACCESS_CLIENT_SECRET",
+          "Unauthenticated requests without Service Token headers are rejected at Cloudflare's edge before reaching kg-mcp",
+          "docs/CLOUDFLARE_TUNNEL.md updated with duplicate connector 502, strict 401/403 Service Auth diagnostics, and Zero Trust Access log checks"
+        ],
+        "created_at": "2026-12-06T19:39:13.303Z",
+        "created_by": "agent:antigravity",
+        "description": "Re-enable Cloudflare Access on kg.cognitions.net with two policies: (1) Action: Service Auth targeting a verified Service Token for remote AI sessions, and (2) Action: Allow targeting the owner email (One-Time PIN) for browser access. Clean up duplicate/stale CF Access secrets in cloud project settings, verify end-to-end kg health from a remote VM and browser login, and update docs/CLOUDFLARE_TUNNEL.md troubleshooting to document duplicate Windows/Docker cloudflared connector 502s, strict Service Auth 401/403 behavior (replacing 302-only note), and dual Service Auth + Allow policy setup.",
+        "evidence": "",
+        "id": "act:reenable-cf-access-edge-auth",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p2",
+        "status": "open",
+        "title": "Re-enable Cloudflare Access edge auth on kg.cognitions.net (Service Auth + Email Allow) and update tunnel troubleshooting docs",
+        "updated_at": "2026-12-06T19:39:13.303Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:39:13.303Z"
+      }
+    },
+    {
+      "id": "act:remote-auth-cloudflare-tunnel",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [],
+        "completed_at": "2026-12-06T03:36:02.500Z",
+        "created_at": "2026-12-06T03:36:02.500Z",
+        "created_by": "agent:antigravity",
+        "description": "Implemented constant-time SHA-256 KG_API_TOKEN Bearer auth on kg-mcp (with minimal unauthenticated /health liveness redaction, Host-independent pathname parsing, and KG_REQUIRE_AUTH=true fail-closed guard), kg CLI KG_TOKEN + Cloudflare Access service-token headers with redirect: manual and workspace URL credential scoping, isolated backend vs tunnel Docker networks in docker-compose.yml + docker-compose.cloudflare.yml, Windows tray/installer updates, and docs/CLOUDFLARE_TUNNEL.md.",
+        "evidence": "PR #4 (9618b38) merged into main; pro-tier security review APPROVED; GitHub Actions gates CI passed (build, lint, duplication, invariants, 91 tests at 99.5% coverage, CRAP <= 6, full Stryker mutation); live tunnel verified at https://kg.cognitions.net",
+        "id": "act:remote-auth-cloudflare-tunnel",
+        "kind": "slice",
+        "origin": "agent:antigravity",
+        "priority": "p1",
+        "status": "done",
+        "title": "Add Bearer token auth, Cloudflare Tunnel overlay, and remote-session hardening",
+        "updated_at": "2026-12-06T03:36:02.500Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T03:36:02.500Z"
+      }
+    },
+    {
       "id": "act:self-updating-kg-cli",
       "label": "Action",
       "props": {
@@ -248,6 +294,22 @@
       }
     },
     {
+      "id": "art:docker-compose.cloudflare.yml",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T03:36:18.802Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:docker-compose.cloudflare.yml",
+        "kind": "file",
+        "path": "docker-compose.cloudflare.yml",
+        "status": "active",
+        "summary": "Optional outbound-only cloudflared Compose overlay isolated on tunnel network with KG_REQUIRE_AUTH=true",
+        "updated_at": "2026-12-06T03:36:18.802Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "art:docker-compose.yml",
       "label": "Artifact",
       "props": {
@@ -260,6 +322,22 @@
         "status": "active",
         "summary": "Localhost-only FalkorDB + kg-mcp container stack with configurable KG_GRAPHS_DIR bind mount",
         "updated_at": "2026-12-01T20:37:40.004Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:docs/CLOUDFLARE_TUNNEL.md",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T03:36:22.975Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:docs/CLOUDFLARE_TUNNEL.md",
+        "kind": "doc",
+        "path": "docs/CLOUDFLARE_TUNNEL.md",
+        "status": "active",
+        "summary": "Setup guide for exposing local kg-mcp via Cloudflare Tunnel, Bearer auth, and optional Cloudflare Access",
+        "updated_at": "2026-12-06T03:36:22.975Z",
         "updated_by": "agent:antigravity"
       }
     },
@@ -340,6 +418,22 @@
         "status": "active",
         "summary": "Stateless Streamable HTTP MCP server (/mcp, /health, /cli/*, /graphs/:graph/backup|restore)",
         "updated_at": "2026-12-01T20:37:39.919Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/mcp-server/src/auth.ts",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T03:36:18.386Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:packages/mcp-server/src/auth.ts",
+        "kind": "file",
+        "path": "packages/mcp-server/src/auth.ts",
+        "status": "active",
+        "summary": "Constant-time SHA-256 Bearer token auth, KG_REQUIRE_AUTH fail-closed config, and Host-independent request pathname parser",
+        "updated_at": "2026-12-06T03:36:18.386Z",
         "updated_by": "agent:antigravity"
       }
     },
@@ -525,6 +619,44 @@
       }
     },
     {
+      "id": "dec:cf-access-deferred-edge-auth",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Option A (selected for now) — Keep fail-closed KG_API_TOKEN Bearer auth only and re-enable Cloudflare Access edge auth in a planned follow-up",
+          "Option B — Re-enable Cloudflare Access immediately with dual Service Auth + Allow (Email PIN) policies and verified CF-Access credentials in cloud sessions",
+          "Option C — Permanently forego Cloudflare Access and rely solely on KG_API_TOKEN plus Cloudflare edge WAF/rate limiting"
+        ],
+        "created_at": "2026-12-06T19:39:13.200Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:cf-access-deferred-edge-auth",
+        "rationale": "Deleted the Cloudflare Access application on kg.cognitions.net for now after troubleshooting 403/401 edge blocks (browser 403 without an Allow policy, strict Service Auth 401 diagnostics, and custom CF-Access-* header secret handling in cloud sessions). Keeping kg.cognitions.net protected by kg-mcp's fail-closed constant-time SHA-256 KG_API_TOKEN Bearer auth (KG_REQUIRE_AUTH=true, redacted unauthenticated /health, network-isolated FalkorDB) immediately unblocks remote/cloud AI sessions using only the saved KG_TOKEN secret. User plans to re-enable Cloudflare Access edge auth (with both a Service Auth policy for agents and an Allow email policy for browser access) in a planned follow-up.",
+        "source_ref": "docs/CLOUDFLARE_TUNNEL.md",
+        "status": "proposed",
+        "title": "Temporarily rely on fail-closed KG_API_TOKEN Bearer auth on kg.cognitions.net; re-enable Cloudflare Access app auth later",
+        "updated_at": "2026-12-06T19:39:13.200Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:39:13.200Z"
+      }
+    },
+    {
+      "id": "dec:cloudflare-tunnel-remote-access",
+      "label": "Decision",
+      "props": {
+        "alternatives": [],
+        "created_at": "2026-12-06T03:08:43.807Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:cloudflare-tunnel-remote-access",
+        "rationale": "Expose only kg-mcp (http://kg-mcp:8787) through an outbound-only Cloudflare Tunnel at https://kg.cognitions.net on an isolated tunnel network while keeping FalkorDB strictly bound to 127.0.0.1 on the backend network. Enforce fail-closed Bearer auth via KG_API_TOKEN (saved as Antigravity http_secret KG_TOKEN and configured in Copilot HTTP MCP clients) and auto-bootstrap ~/.local/bin/kg in remote sessions via the updated knowledge-graph-cli skill.",
+        "source_ref": "",
+        "status": "proposed",
+        "title": "Expose kg-mcp remotely via Cloudflare Tunnel with fail-closed Bearer auth",
+        "updated_at": "2026-12-06T03:08:43.807Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T03:08:43.807Z"
+      }
+    },
+    {
       "id": "dec:falkordb-event-sourced-store",
       "label": "Decision",
       "props": {
@@ -625,6 +757,78 @@
       }
     },
     {
+      "id": "fnd:cf-access-service-auth-gotchas",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:39:13.109Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:cf-access-service-auth-gotchas",
+        "kind": "bug_root_cause",
+        "resolved": false,
+        "source_ref": "docs/CLOUDFLARE_TUNNEL.md",
+        "status": "open",
+        "summary": "Live setup of Cloudflare Access on kg.cognitions.net surfaced four operational gotchas not yet covered in docs/CLOUDFLARE_TUNNEL.md: (1) Browser 403 (WARP: off, Gateway: off, MTLS Status: NONE): an Access app with only a Service Auth policy blocks even the Cloudflare account owner's browser with 403 (no login prompt); browser access requires a second Allow policy (e.g. Emails / One-Time PIN) alongside Service Auth. (2) Strict service token auth (Oct 2026 default): only Service Auth policies authorize Service Tokens (Allow policies are ignored), and failed Service Token requests return 401/403 rather than a 302 login redirect; exact failure reasons appear in Zero Trust -> Logs -> Access. (3) Credential separation: KG_CF_ACCESS_CLIENT_ID (<32-hex>.access) and KG_CF_ACCESS_CLIENT_SECRET (shown once on creation/rotation in Cloudflare) are distinct from KG_TOKEN (64-char KG_API_TOKEN in local .env). (4) Proxy-swapped http_secret vs raw_secret: in Antigravity cloud VMs, Bearer-scoped http_secret credentials may not proxy-swap custom CF-Access-Client-Id / CF-Access-Client-Secret headers, requiring custom-header mapping or raw_secret env vars when Cloudflare Access is enabled.",
+        "title": "Cloudflare Access Service Auth 403/401 troubleshooting findings and remote secret constraints",
+        "updated_at": "2026-12-06T19:39:13.109Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:lit-jev-system1-sidecar",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:01.029Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:lit-jev-system1-sidecar",
+        "kind": "spike_result",
+        "resolved": false,
+        "source_ref": "TypeSafeDocs:2026; Lyon:2026-09-17; GitHub:emretheus/jev-rag-benchmark; arXiv:2609.26758; arXiv:2611.15592",
+        "status": "open",
+        "summary": "Note: TypeSafe Jev launched Sept 15, 2026, so evidence below comes from Sept-Nov 2026 arXiv preprints and reproducible engineering benchmarks rather than full peer-reviewed venues. (1) Capabilities & limits (https://docs.typesafe.ai/concepts/system-one; https://www.layer3labs.io/guides/jev-benchmarks): Non-autoregressive TDM returning calibrated probabilities over closed Choice/Noul/Score sets in 70-500ms at $0.042/M input (free output). Cannot generate open spans/triples and fails on arithmetic, counting, date comparisons, and multi-step reasoning; cannot replace System 2 LLMs or deterministic graph traversal. (2) KG ingestion gating & soft typing (Lyon, Sept 2026, https://lyonwj.com/blog/typesafe-jev-knowledge-graph-extraction): Batched Jev Noul+Choice assertion gate (174ms/req, 24 Q/req) over GLiNER2.5 triples lifted precision 0.279->0.404 with 0 recall loss (56 false/negated edges dropped, 0 gold dropped); soft-typing clones (>=25% prob mass) pushed entity-resolution B-cubed F1 0.9458->1.0000. Escalating uncertain edges to Claude Haiku reduced precision (0.404->0.396). Store calibrated probabilities on graph edges for deterministic WHERE filtering. (3) RAG reranking (https://github.com/emretheus/jev-rag-benchmark): Jev Noul batching raised nDCG@10 +7.62 pts on SciFact (71.67%->79.29%) and +0.82 pts on XQuAD-EN (98.11%->98.93%), ECE 1.33%-6.25%, tying NVIDIA cross-encoder on SciFact—but local cross-encoder was ~10x faster (307-409ms vs ~4000ms for 20-candidate API batches). (4) Hazard — polar option-name bias (Sun et al., arXiv:2609.26758, https://arxiv.org/abs/2609.26758): Across 1,200 tasks with 0% type errors, swapping definitions under yes/no flipped 32.5% of Jev decisions (76.9% Laya), dropping Jev balanced acc 71.3%->51.6% and AUC 81.5%->58.1%; neutral IDs (0/1, A/B) flipped only 1.7%-2.1%. Mitigation: enforce neutral option IDs + put semantics in definitions. (5) Local open-weight swappability (Rastogi, arXiv:2611.15592, https://arxiv.org/abs/2611.15592): Qwen3-0.6B/4B + 0.5M cosine head matched 27M schema heads at 6.4ms/row on H100. (6) Sidecar architecture: Keep Jev behind a sidecar boundary for hosted<->local TDM/cross-encoder swappability, centralized neutral-ID debiasing/caching, and deterministic timeout fallback. Run async out-of-band for KG hygiene & rolling transcript triage; for hot-path query routing, run synchronously via speculative parallel fan-out alongside fast deterministic lookup (<20ms).",
+        "title": "System One (Jev) pre-parser & sidecar: strong for routing/gating/hygiene; watch polar-name bias & hot-path latency",
+        "updated_at": "2026-12-06T19:41:01.029Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:lit-kg-parsing-serialization",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:00.934Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:lit-kg-parsing-serialization",
+        "kind": "benchmark",
+        "resolved": false,
+        "source_ref": "ICLR2024:IuXR1CCrSi; EMNLP2026:findings.558; ICLR2025:2410.20724; ICML2025:v267-luo25t; NeurIPS2024:g-retriever",
+        "status": "open",
+        "summary": "No single KG text serialization is universally optimal; format choice causes 24-62 pp swings, and best-in-class pipelines never feed raw large graphs to an LLM. (1) Talk like a Graph (Fatemi et al., ICLR 2024, https://openreview.net/forum?id=IuXR1CCrSi): Changing only graph-to-text format swung GraphQA accuracy by 4.8-61.8 pp (PaLM 62B zero-shot connected-node retrieval: incident encoding 53.8% vs adjacency pairs 19.8%). Inferring absent edges (disconnected nodes) collapsed to 0.0%-0.5% across all prompt formats. (2) Graph Serializations for Reasoning LLMs (Yu et al., EMNLP 2026 Findings, https://aclanthology.org/2026.findings-emnlp.558.pdf): Across 15 formats x 9 frontier LLMs (GPT-5.4, o3, Claude Sonnet 4.6, etc.), ontology extraction was format-insensitive (1.3-3.9 pp spread), but real Wikidata subgraph reasoning (<=450 triples) showed 28.2 pp spread on GPT-5.4 (JSON-LD 41.8%, Turtle 40.0% vs adjacency 13.6%) and 24.5 pp on GPT-5.4-mini (JSON-LD 30.9%, Turtle 29.1% vs NL summary 6.4%). Dynamic query-conditioned format selection gained +9.52 pp over best fixed format (76.19% vs 66.67%, McNemar p=0.013), beating 5-format majority vote (71.43%), at 3.71x cost / 9.4s latency using generative scorers. (3) SubgraphRAG (Li et al., ICLR 2025, https://arxiv.org/abs/2410.20724): Parallel MLP + Directional Distance Encoding (DDE) triple scorer hit 94.4% (WebQSP) and 91.4% (CWQ) answer recall in 6s/12s (~100-200x faster than RoG 948s/2327s and G-Retriever 672s/1530s), reaching 90.91% Hit / 78.24 Macro-F1 (WebQSP) and 67.49% Hit / 59.42 Macro-F1 (CWQ) with unfine-tuned GPT-4o (top-200 triples). (4) Graph-Constrained Reasoning / GCR (Luo et al., ICML 2025, https://proceedings.mlr.press/v267/luo25t.html): KG-Trie constrained decoding eliminated RoG's ~33% path hallucination rate (0% structural hallucinations), reaching 92.2%-92.6% Hit (WebQSP) and 72.7%-75.8% Hit (CWQ). (5) G-Retriever (He et al., NeurIPS 2024, https://proceedings.neurips.cc/paper_files/paper/2024/file/efaf1c9726648c8ba363a5c927440529-Paper-Conference.pdf): PCST subgraph pruning cut tokens 83%-99% and hallucinations 54%; ablating GNN encoder (-22.51%) or textualized graph (-19.19%) proved dual channels are complementary.",
+        "title": "Peer-reviewed evidence: Optimal KG parsing uses external pruning/constrained decoding + task-matched serialization",
+        "updated_at": "2026-12-06T19:41:00.934Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:lit-kg-vs-hybrid-storage",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:00.796Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:lit-kg-vs-hybrid-storage",
+        "kind": "benchmark",
+        "resolved": false,
+        "source_ref": "ICLR2025:2410.08815; ICLR2026:2506.05690; ICML2025:LWH8yn4HS2; EMNLP2024:industry.66",
+        "status": "open",
+        "summary": "Peer-reviewed benchmarks conclusively show no single fixed store wins across all tasks; pure KG/GraphRAG loses on simple fact lookup and tabular comparisons, winning only on multi-hop/synthesis tasks when paired with raw passages or routed dynamically. (1) StructRAG (Li et al., ICLR 2025, https://arxiv.org/abs/2410.08815): On Loong (10K-250K tokens), Graph-only scored worst overall (22.71 LLM score / 0.05 EM) vs Table-only (49.66), Chunk-only (53.92), Catalogue-only (33.26), Algorithm-only (32.32), and DPO-routed hybrid StructRAG (60.38 / 0.23 EM). MS-GraphRAG beat flat RAG on 200K-250K Chain-of-Reasoning (33.67 vs 17.79) but lost badly on fact lookup (17.50 vs 52.17) at 217.1m vs 9.7m latency. (2) GraphRAG-Bench (Xiang et al., ICLR 2026, https://proceedings.iclr.cc/paper_files/paper/2026/hash/6c9e01d6cefbbf4cdd265032550e767f-Abstract-Conference.html): Basic RAG w/ rerank beat or matched graph methods on Level-1 Fact Retrieval (Novel 60.92% ACC / 83.21% Recall vs MS-GraphRAG 49.29%; Medical 64.73% vs 38.63%). Graphs won Level-2 Complex Reasoning (HippoRAG 2 53.38%, MS-GraphRAG 50.93% vs RAG 42.93%) & Level-3 Summarization (64.40% / 64.10% vs 51.30%). Token cost: Vanilla RAG 879-954 tok, HippoRAG 2 1,008-1,020 tok, MS-GraphRAG 38.7K-332.9K tok, LightRAG ~100K tok. (3) HippoRAG 2 (Jimenez Gutierrez et al., ICML 2025, https://openreview.net/forum?id=LWH8yn4HS2): Dense 7B NV-Embed-v2 (57.0 Avg F1 across 7 benchmarks) beat standalone GraphRAG (49.6), RAPTOR (48.8), HippoRAG v1 (53.1), LightRAG (6.6). Embedding original passage nodes into the KG + query-to-triple PPR (HippoRAG 2) reached 59.8 Avg F1 (+9.5 F1 on 2Wiki: 71.0 vs 61.5; +1.4 on NQ: 63.3 vs 61.9; Recall@5 78.2% vs 73.4%). Removing passage nodes dropped multi-hop Recall@5 87.1%->81.0%; NER-to-node instead of query-to-triple dropped it to 74.6% (-12.5 pp). (4) RAG vs Long-Context (Li et al., EMNLP 2024 Industry, https://aclanthology.org/2024.emnlp-industry.66/): SELF-ROUTE routes 50%-81.7% of queries to RAG, matching Long-Context accuracy (46.83 vs 47.04 GPT-4o; >5% over plain RAG) using 38.6%-61% of tokens.",
+        "title": "Peer-reviewed evidence: Pure KGs lose on simple lookup & tables; hybrid KG+passages or dynamic routing wins",
+        "updated_at": "2026-12-06T19:41:00.796Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "fnd:remote-push-manual",
       "label": "Finding",
       "props": {
@@ -639,6 +843,27 @@
         "summary": "PR #6 automatically syncs local .kg/events.jsonl and .kg/snapshot.json on both CLI writes and MCP writes (via host watcher/tray), but pushing .kg/ off-machine to GitHub still happens only when the user commits and pushes.",
         "title": "Remote GitHub pushes of .kg/ backups still rely on manual git commit/push",
         "updated_at": "2026-12-01T20:37:40.224Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:tunnel-intermittent-502",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T03:36:38.564Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:tunnel-intermittent-502",
+        "kind": "risk",
+        "resolution": "Root cause confirmed in Cloudflare Zero Trust Replicas for tunnel local-kg (d671452e-7508-4c84-a9f6-47e1b59e1f0e): a duplicate native Windows cloudflared service (Orca, windows_amd64, v2026.11.2) was registered alongside the Docker repo-graphs-cloudflared container (linux_amd64, v2026.12.0). Requests routed to the Windows service failed to resolve Docker's internal http://kg-mcp:8787 and returned Cloudflare 502 Bad Gateway with zero logs in repo-graphs-cloudflared. Stopped and removed the Windows cloudflared service (Stop-Service cloudflared -Force; sc.exe delete cloudflared), leaving only the Docker connector. Verified consistent 200 OK on /health, /cli/version, and kg health, and 401 UNAUTHORIZED on unauthenticated /mcp.",
+        "resolved": true,
+        "resolved_at": "2026-12-06T19:39:12.987Z",
+        "resolved_by": "agent:antigravity",
+        "source_ref": "",
+        "status": "resolved",
+        "summary": "During live remote logging to https://kg.cognitions.net, roughly half of requests succeeded (HTTP 200) while others returned Cloudflare 502 Bad Gateway before succeeding on retry. Typical cause is two cloudflared connectors registered on the same tunnel where one connector cannot reach kg-mcp:8787 (e.g. a leftover host cloudflared process alongside repo-graphs-cloudflared, or a stale connector route).",
+        "title": "Intermittent HTTP 502 observed on https://kg.cognitions.net tunnel requests",
+        "updated_at": "2026-12-06T19:39:12.987Z",
         "updated_by": "agent:antigravity"
       }
     },
@@ -670,7 +895,7 @@
           "FalkorDB + Streamable HTTP MCP server containerized with localhost-only port bindings",
           "Append-only fsync events.jsonl + canonical snapshot.json + deterministic replay working",
           "Core ontology guardrails enforced (no hard deletes, cycle rejection, evidence for done, human-gated ADRs)",
-          "Initial project graph seeded and reconciled"
+          "Initial ai_ide graph seeded and reconciled"
         ],
         "id": "phase:foundation",
         "name": "Phase 0 — Core Containerized KG & MCP Service",
@@ -1080,6 +1305,132 @@
       }
     },
     {
+      "src": "act:reenable-cf-access-edge-auth",
+      "type": "GOVERNED_BY",
+      "dst": "dec:cf-access-deferred-edge-auth",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:39:13.415Z",
+        "updated_at": "2026-12-06T19:39:13.415Z"
+      }
+    },
+    {
+      "src": "act:reenable-cf-access-edge-auth",
+      "type": "GOVERNED_BY",
+      "dst": "dec:cloudflare-tunnel-remote-access",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:39:13.514Z",
+        "updated_at": "2026-12-06T19:39:13.514Z"
+      }
+    },
+    {
+      "src": "act:reenable-cf-access-edge-auth",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:39:13.303Z"
+      }
+    },
+    {
+      "src": "act:reenable-cf-access-edge-auth",
+      "type": "TOUCHES",
+      "dst": "art:docs/CLOUDFLARE_TUNNEL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:39:13.614Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:39:13.614Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:36:53.871Z",
+        "reason": "Keeps all Docker published ports strictly bound to 127.0.0.1 and isolates FalkorDB on backend network separate from cloudflared",
+        "updated_at": "2026-12-06T03:36:53.871Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "IMPLEMENTS",
+      "dst": "dec:cloudflare-tunnel-remote-access",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:36:54.304Z",
+        "evidence": "PR #4 (9618b38) merged into main",
+        "updated_at": "2026-12-06T03:36:54.304Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:36:02.500Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "TOUCHES",
+      "dst": "art:docker-compose.cloudflare.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:37:06.629Z",
+        "intent": "create",
+        "updated_at": "2026-12-06T03:37:06.629Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "TOUCHES",
+      "dst": "art:docs/CLOUDFLARE_TUNNEL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:37:33.479Z",
+        "intent": "create",
+        "updated_at": "2026-12-06T03:37:33.479Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "TOUCHES",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:37:37.642Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T03:37:37.642Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "TOUCHES",
+      "dst": "art:packages/mcp-server/src/auth.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:37:06.219Z",
+        "intent": "create",
+        "updated_at": "2026-12-06T03:37:06.219Z"
+      }
+    },
+    {
+      "src": "act:remote-auth-cloudflare-tunnel",
+      "type": "TOUCHES",
+      "dst": "art:scripts/windows/kg-tray.ps1",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:37:49.233Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T03:37:49.233Z"
+      }
+    },
+    {
       "src": "act:self-updating-kg-cli",
       "type": "IMPLEMENTS",
       "dst": "dec:self-updating-kg-cli",
@@ -1221,12 +1572,87 @@
       }
     },
     {
+      "src": "fnd:cf-access-service-auth-gotchas",
+      "type": "DISCOVERED_IN",
+      "dst": "art:docs/CLOUDFLARE_TUNNEL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:39:13.109Z"
+      }
+    },
+    {
+      "src": "fnd:lit-jev-system1-sidecar",
+      "type": "DISCOVERED_IN",
+      "dst": "act:core-kg-mcp",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:01.029Z"
+      }
+    },
+    {
+      "src": "fnd:lit-jev-system1-sidecar",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/mcp-server",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:01.398Z",
+        "updated_at": "2026-12-06T19:41:01.398Z"
+      }
+    },
+    {
+      "src": "fnd:lit-kg-parsing-serialization",
+      "type": "DISCOVERED_IN",
+      "dst": "act:core-kg-mcp",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:00.934Z"
+      }
+    },
+    {
+      "src": "fnd:lit-kg-parsing-serialization",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/mcp-server",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:01.284Z",
+        "updated_at": "2026-12-06T19:41:01.284Z"
+      }
+    },
+    {
+      "src": "fnd:lit-kg-vs-hybrid-storage",
+      "type": "DISCOVERED_IN",
+      "dst": "act:core-kg-mcp",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:00.796Z"
+      }
+    },
+    {
+      "src": "fnd:lit-kg-vs-hybrid-storage",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/mcp-server",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:01.158Z",
+        "updated_at": "2026-12-06T19:41:01.158Z"
+      }
+    },
+    {
       "src": "fnd:remote-push-manual",
       "type": "DISCOVERED_IN",
       "dst": "act:ws-automated-backups",
       "props": {
         "actor": "agent:antigravity",
         "created_at": "2026-12-01T20:37:40.224Z"
+      }
+    },
+    {
+      "src": "fnd:tunnel-intermittent-502",
+      "type": "DISCOVERED_IN",
+      "dst": "art:docker-compose.cloudflare.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T03:36:38.564Z"
       }
     }
   ]
