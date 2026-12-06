@@ -1,12 +1,60 @@
 {
   "graph": "repo_graphs",
-  "last_seq": 102,
-  "generated_at": "2026-12-06T19:41:02.711Z",
+  "last_seq": 166,
+  "generated_at": "2026-12-06T19:54:19.113Z",
   "counts": {
-    "nodes": 49,
-    "edges": 70
+    "nodes": 75,
+    "edges": 132
   },
   "nodes": [
+    {
+      "id": "act:cleanup-legacy-repo-and-graph-name",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "terrybuck/repo_graphs detached from active project workspaces (and archived on GitHub if approved by user)",
+          "Decision made and applied/documented for locally_hosted_kg internal graph name ('repo_graphs' vs 'locally_hosted_kg')"
+        ],
+        "created_at": "2026-12-06T19:53:49.760Z",
+        "created_by": "agent:antigravity",
+        "description": "Clean up confusion between the superseded terrybuck/repo_graphs repository and terrybuck/locally_hosted_kg: (1) detach terrybuck/repo_graphs from project workspaces and archive it on GitHub (read-only historical record); (2) decide whether to migrate locally_hosted_kg/.kg/config.json and DEFAULT_GRAPH from 'repo_graphs' to 'locally_hosted_kg' or document the intentional legacy graph ID.",
+        "evidence": "",
+        "id": "act:cleanup-legacy-repo-and-graph-name",
+        "kind": "tech_debt",
+        "origin": "user",
+        "priority": "p3",
+        "status": "open",
+        "title": "Detach/archive legacy terrybuck/repo_graphs and resolve internal repo_graphs graph-name drift",
+        "updated_at": "2026-12-06T19:53:49.760Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:53:49.760Z"
+      }
+    },
+    {
+      "id": "act:configure-cloudflare-waf-hsts",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Strict-Transport-Security (HSTS), Always Use HTTPS, and Minimum TLS 1.2+ enabled on cognitions.net",
+          "Cloudflare WAF Custom Rule restricts kg.cognitions.net to valid KG endpoints/methods and an edge Rate Limiting rule caps per-IP rate",
+          "Cloudflare account protected with passkey/hardware-key or TOTP 2FA",
+          "docs/CLOUDFLARE_TUNNEL.md updated with Edge Hardening checklist"
+        ],
+        "created_at": "2026-12-06T19:41:48.588Z",
+        "created_by": "agent:antigravity",
+        "description": "Add Cloudflare zone-level defense-in-depth alongside Access Service Auth on kg.cognitions.net: enable HSTS, Always Use HTTPS, and Minimum TLS 1.2+; add a Free-plan WAF Custom Rule restricting allowed paths/methods (/health, POST /mcp, GET /cli/*, GET /graphs/*/backup, POST /graphs/*/restore) and an edge Rate Limiting rule; verify passkey/TOTP 2FA on the Cloudflare account; document the edge hardening checklist in docs/CLOUDFLARE_TUNNEL.md.",
+        "evidence": "",
+        "id": "act:configure-cloudflare-waf-hsts",
+        "kind": "docs",
+        "origin": "agent:antigravity",
+        "priority": "p2",
+        "status": "open",
+        "title": "Enable Cloudflare HSTS, WAF path/method rules, edge rate limiting, and account 2FA; document edge checklist",
+        "updated_at": "2026-12-06T19:41:48.588Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:41:48.588Z"
+      }
+    },
     {
       "id": "act:core-kg-mcp",
       "label": "Action",
@@ -55,6 +103,83 @@
       }
     },
     {
+      "id": "act:harden-docker-tunnel-containers",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "networks.backend sets internal: true in docker-compose.yml",
+          "kg-mcp and cloudflared enforce cap_drop: [ALL], no-new-privileges, read_only rootfs, and mem/cpu/pids limits",
+          "cloudflared and falkordb images are pinned to explicit versions instead of floating :latest",
+          "Optional locally-managed cloudflared config.yml overlay or documentation is provided per dec:local-managed-cloudflared-config",
+          "scripts/check-invariants.mjs and docker compose startup verified"
+        ],
+        "created_at": "2026-12-06T19:41:48.481Z",
+        "created_by": "agent:antigravity",
+        "description": "Tighten container isolation in docker-compose.yml and docker-compose.cloudflare.yml: mark networks.backend as internal: true (blocking FalkorDB outbound egress); add cap_drop: [ALL], security_opt: ['no-new-privileges:true'], read_only: true (with explicit writable volumes/tmpfs only where needed), and memory/CPU/PID limits; pin cloudflare/cloudflared and falkordb/falkordb image tags/digests instead of :latest; optionally support locally-managed read-only cloudflared config.yml so a compromised Cloudflare account cannot repoint tunnel ingress to host.docker.internal.",
+        "evidence": "",
+        "id": "act:harden-docker-tunnel-containers",
+        "kind": "slice",
+        "origin": "agent:antigravity",
+        "priority": "p1",
+        "status": "open",
+        "title": "Harden Docker Compose & cloudflared sandboxing (internal backend, cap_drop/read_only, resource limits, pinned images, optional local tunnel config)",
+        "updated_at": "2026-12-06T19:41:48.481Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:41:48.481Z"
+      }
+    },
+    {
+      "id": "act:harden-mcp-origin-security",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Unauthenticated GET /health returns minimal static liveness without calling store.ping() and never exposes raw Error.message",
+          "Failed 401 auth requests emit structured log entries (client IP via CF-Connecting-IP/socket, method, path) and are throttled by per-IP rate limiting",
+          "HTTP responses include X-Content-Type-Options: nosniff, Cache-Control: no-store, and X-Frame-Options: DENY",
+          "StreamableHTTPServerTransport validates Host/Origin headers against localhost + optional KG_ALLOWED_HOSTS",
+          "cypherRead passes a bounded FalkorDB query timeout",
+          "npm run build && npm run gates pass"
+        ],
+        "created_at": "2026-12-06T19:41:48.378Z",
+        "created_by": "agent:antigravity",
+        "description": "Harden packages/mcp-server/src/index.ts and packages/core/src/queries.ts so the origin server resists probing and abuse even if edge auth is ever bypassed: avoid querying FalkorDB or leaking err.message on unauthenticated GET /health; log failed 401 attempts with CF-Connecting-IP/remote IP, method, and path; add lightweight per-IP rate limiting; add X-Content-Type-Options: nosniff, Cache-Control: no-store, and X-Frame-Options: DENY headers; enable Host/Origin DNS-rebinding validation; and enforce a bounded FalkorDB query timeout on cypher_read.",
+        "evidence": "",
+        "id": "act:harden-mcp-origin-security",
+        "kind": "slice",
+        "origin": "agent:antigravity",
+        "priority": "p1",
+        "status": "open",
+        "title": "Harden kg-mcp origin server (auth-failure logs, rate limiting, safe /health, security headers, Host/Origin check, cypher_read timeout)",
+        "updated_at": "2026-12-06T19:41:48.378Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:41:48.378Z"
+      }
+    },
+    {
+      "id": "act:harden-restore-approval-guardrail",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "hasNewApprovalEvent rejects new approve_decision, new seed_decision (unless explicitly proposed), and new link_nodes with approval_state='accepted' when allowNewApprovals is false",
+          "Unit and HTTP integration tests verify 403 APPROVAL_RESTORE_FORBIDDEN for all three bypass paths while host CLI restore still works",
+          "npm run build && npm run gates pass"
+        ],
+        "created_at": "2026-12-06T19:41:48.281Z",
+        "created_by": "agent:antigravity",
+        "description": "hasNewApprovalEvent() in packages/core/src/store-restore.ts currently only rejects op === 'approve_decision'. Because applyDecisionUpsert() permits op === 'seed_decision' to create status='accepted' Decisions and link_nodes replay accepts approval_state='accepted', an authenticated remote caller could fast-forward an accepted ADR over HTTP restore. Expand HTTP restore approval checks to reject new seed_decision events (with non-proposed status) and new link_nodes events setting approval_state='accepted' when allowNewApprovals is false.",
+        "evidence": "",
+        "id": "act:harden-restore-approval-guardrail",
+        "kind": "bug",
+        "origin": "agent:antigravity",
+        "priority": "p1",
+        "status": "open",
+        "title": "Close seed_decision and accepted-link ADR bypass in HTTP /graphs/:graph/restore",
+        "updated_at": "2026-12-06T19:41:48.281Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:41:48.281Z"
+      }
+    },
+    {
       "id": "act:history-queries",
       "label": "Action",
       "props": {
@@ -99,6 +224,107 @@
         "updated_at": "2026-12-01T20:37:40.190Z",
         "updated_by": "agent:antigravity",
         "valid_from": "2026-12-01T20:37:40.190Z"
+      }
+    },
+    {
+      "id": "act:jev-cli-and-docs",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "kg relevant \"<query>\" works against running Jev sidecar and degrades cleanly to deterministic search when sidecar is stopped",
+          "README.md, .env.example, and AGENTS.md document opt-in docker-compose.jev.yml setup and env vars",
+          "All deterministic quality gates pass"
+        ],
+        "created_at": "2026-12-06T19:53:49.493Z",
+        "created_by": "agent:antigravity",
+        "description": "Add kg relevant \"<query>\" [--graph G] [--max-nodes N] [--recent \"...\"] to packages/kg-cli calling KG_JEV_URL (default http://127.0.0.1:8788/retrieve) with transparent fallback to deterministic search_nodes + get_frontier when the sidecar is not running. Document docker-compose.jev.yml opt-in setup, env vars, and how ai_ide / Copilot / Antigravity consume it in README.md, .env.example, and AGENTS.md.",
+        "evidence": "",
+        "id": "act:jev-cli-and-docs",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p2",
+        "status": "open",
+        "title": "Add kg relevant CLI command, setup docs, and agent integration guide",
+        "updated_at": "2026-12-06T19:53:49.493Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:53:49.493Z"
+      }
+    },
+    {
+      "id": "act:jev-deterministic-primitives",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "get_node_index returns graph seq + compact node rows with >=10x byte reduction vs full snapshot.json",
+          "hydrate_nodes deterministically returns full canonical nodes, auto-expands 1-hop SUPERSEDES/GOVERNED_BY/DEPENDS_ON edges, and includes pinned active Constraints",
+          "Both tools exposed in packages/mcp-server/src/read-tools.ts with unit and integration tests",
+          "All deterministic quality gates (lint, CRAP <= 6, invariants, mutation) pass"
+        ],
+        "created_at": "2026-12-06T19:53:49.295Z",
+        "created_by": "agent:antigravity",
+        "description": "Add two zero-LLM, deterministic read primitives to @repo-graphs/core and packages/mcp-server/src/read-tools.ts: (1) get_node_index(graph, { include_done?, labels? }) returning graph seq + compact 1-line node summaries (id, label, status, title, short summary) for cheap caching and fast selection; (2) hydrate_nodes(graph, { ids, expand_edges?, include_pinned? }) returning exact canonical node payloads, auto-expanded 1-hop SUPERSEDES / GOVERNED_BY / DEPENDS_ON edges, and always-pinned active Constraints / accepted Decisions.",
+        "evidence": "",
+        "id": "act:jev-deterministic-primitives",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p1",
+        "status": "open",
+        "title": "Add deterministic get_node_index and hydrate_nodes read tools to core and kg-mcp",
+        "updated_at": "2026-12-06T19:53:49.295Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:53:49.295Z"
+      }
+    },
+    {
+      "id": "act:jev-sidecar-service",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "docker-compose.jev.yml binds strictly to 127.0.0.1:8788 and keeps core docker-compose.yml 100% LLM-free and offline-capable",
+          "Pluggable fast-tier / TDM backend supports TypeSafe Jev, Gemini API, and OpenAI-compatible/Ollama endpoints via env config",
+          "Selector enforces strict ID-only + confidence JSON output with neutral option IDs; canonical payloads come exclusively from hydrate_nodes",
+          "In-memory index cache keys on graph seq; automatic deterministic fallback on LLM outage, missing key, or ambiguous confidence",
+          "POST /retrieve and MCP retrieve_context return { nodes, edges, pinned_ids, selected_ids, confidence, stats } and pass all quality gates"
+        ],
+        "created_at": "2026-12-06T19:53:49.389Z",
+        "created_by": "agent:antigravity",
+        "description": "Create packages/jev-retriever as a separate, opt-in sidecar service bound strictly to 127.0.0.1:8788 via docker-compose.jev.yml (mirroring docker-compose.cloudflare.yml). Talks to kg-mcp strictly over HTTP (http://kg-mcp:8787), caches get_node_index by graph seq, calls a pluggable fast-tier / TDM backend (TypeSafe Jev, Gemini API e.g. gemini-3.5-flash-lite, or OpenAI-compatible / Ollama endpoint) using neutral option IDs (per fnd:lit-jev-system1-sidecar) to select ONLY { node_ids[], confidence } (never rewriting node payloads), hydrates via hydrate_nodes, and exposes POST /retrieve plus optional MCP retrieve_context. Falls back deterministically to search_nodes + get_frontier when the fast model is unavailable, unconfigured, or returns confidence='ambiguous'.",
+        "evidence": "",
+        "id": "act:jev-sidecar-service",
+        "kind": "slice",
+        "origin": "user",
+        "priority": "p1",
+        "status": "open",
+        "title": "Build opt-in packages/jev-retriever sidecar and docker-compose.jev.yml overlay",
+        "updated_at": "2026-12-06T19:53:49.389Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:53:49.389Z"
+      }
+    },
+    {
+      "id": "act:kg-tray-nodes-links-icon",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Deterministic generator scripts/generate-icons.py produces assets/icons/kg.svg, kg.ico (16-64 DIB + 256 PNG), and tray DIB-only ICOs (kg-green.ico, kg-amber.ico, kg-red.ico) with proper alpha compositing and zero resampling fringe",
+          "Central hub shifts green (healthy), yellow (warn/busy/degraded/auth-mismatch), and red (stopped/error) while outer cyan/violet nodes-and-links remain consistent",
+          "scripts/windows/kg-tray.ps1 loads DPI-matched tray icon frames via MemoryStream, parses HTTP 503 degraded responses into warn state, refreshes existing Startup shortcuts, and calls SHChangeNotify",
+          "scripts/windows/install-windows-tray.ps1 sets IconLocation on Start Menu and Startup shortcuts, refreshes existing Startup shortcuts, releases COM objects, and calls SHChangeNotify",
+          "Committed, pushed to GitHub, and visually verified in the Windows taskbar"
+        ],
+        "created_at": "2026-12-06T19:51:27.617Z",
+        "created_by": "agent:antigravity",
+        "description": "Replace the plain colored tray circles with a custom nodes-and-links Knowledge Graph icon suite (SVG + multi-resolution Windows ICOs) where the central hub shifts green/yellow/red by status, and harden Windows tray DPI sizing, HTTP 503 degraded/warn handling, and shortcut icon refresh.",
+        "evidence": "",
+        "id": "act:kg-tray-nodes-links-icon",
+        "kind": "slice",
+        "origin": "agent",
+        "priority": "p2",
+        "status": "in_progress",
+        "title": "Custom nodes-and-links Knowledge Graph icons for Windows tray, shortcuts, and README",
+        "updated_at": "2026-12-06T19:51:27.617Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:51:27.617Z"
       }
     },
     {
@@ -194,6 +420,30 @@
         "updated_at": "2026-12-06T03:36:02.500Z",
         "updated_by": "agent:antigravity",
         "valid_from": "2026-12-06T03:36:02.500Z"
+      }
+    },
+    {
+      "id": "act:scoped-rotatable-api-tokens",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Server supports dual-token overlap for zero-downtime KG_API_TOKEN rotation",
+          "Optional read-only token scope rejects write tools and POST /graphs/*/restore with 403",
+          "Constant-time SHA-256 comparison preserved and covered by unit/integration tests"
+        ],
+        "created_at": "2026-12-06T19:41:48.706Z",
+        "created_by": "agent:antigravity",
+        "description": "Currently kg-mcp accepts a single static all-access KG_API_TOKEN with full read/write/restore privileges and requires a container restart for rotation. Support optional comma-separated rotation tokens (primary + previous) and/or read-only vs read-write scoped tokens to reduce blast radius and enable zero-downtime rotation.",
+        "evidence": "",
+        "id": "act:scoped-rotatable-api-tokens",
+        "kind": "slice",
+        "origin": "agent:antigravity",
+        "priority": "p3",
+        "status": "open",
+        "title": "Support scoped (read-only vs write) and dual-key rotatable KG_API_TOKEN credentials",
+        "updated_at": "2026-12-06T19:41:48.706Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:41:48.706Z"
       }
     },
     {
@@ -294,6 +544,71 @@
       }
     },
     {
+      "id": "act:ws-jev-retriever",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "dec:jev-retriever-sidecar approved by human",
+          "Deterministic get_node_index and hydrate_nodes read tools shipped in @repo-graphs/core and kg-mcp",
+          "Opt-in packages/jev-retriever sidecar + docker-compose.jev.yml (127.0.0.1:8788) shipped with pluggable fast-tier / TDM backends (TypeSafe Jev, Gemini, OpenAI-compatible/Ollama), neutral option IDs, seq cache, and deterministic fallback",
+          "kg relevant CLI command works end-to-end with graceful deterministic fallback when sidecar is stopped",
+          "All deterministic CI quality gates (lint, duplication, invariants, coverage, CRAP <= 6, mutation) pass"
+        ],
+        "created_at": "2026-12-06T19:53:49.211Z",
+        "created_by": "agent:antigravity",
+        "description": "Deliver token-efficient, lossless KG context retrieval across all interaction points (ai_ide, kg CLI, Antigravity, Copilot CLI, opencode) while keeping falkordb and kg-mcp 100% deterministic and LLM-free. Splits cleanly into deterministic index/hydration primitives in kg-mcp, an opt-in sidecar container (packages/jev-retriever + docker-compose.jev.yml), and kg relevant CLI integration.",
+        "evidence": "",
+        "id": "act:ws-jev-retriever",
+        "kind": "workstream",
+        "origin": "user",
+        "priority": "p1",
+        "status": "open",
+        "title": "Workstream: Opt-in Jev Fast-Tier KG Retriever Sidecar",
+        "updated_at": "2026-12-06T19:53:49.211Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:53:49.211Z"
+      }
+    },
+    {
+      "id": "act:ws-tunnel-hardening",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "All high/medium security audit findings for Cloudflare edge, Docker containers, and kg-mcp origin are addressed or explicitly deferred via ADR",
+          "All deterministic quality gates pass after repo-side hardening changes"
+        ],
+        "created_at": "2026-12-06T19:41:48.182Z",
+        "created_by": "agent:antigravity",
+        "description": "Defense-in-depth hardening across Cloudflare edge (Access, WAF, HSTS, rate limits), Docker Compose/cloudflared sandboxing, and kg-mcp origin server security based on the 2026-12-06 security audit.",
+        "evidence": "",
+        "id": "act:ws-tunnel-hardening",
+        "kind": "workstream",
+        "origin": "agent:antigravity",
+        "priority": "p1",
+        "status": "open",
+        "title": "Tunnel, container, and origin server defense-in-depth hardening",
+        "updated_at": "2026-12-06T19:41:48.182Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:41:48.182Z"
+      }
+    },
+    {
+      "id": "art:assets/icons/kg.svg",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T19:51:28.508Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "unknown",
+        "id": "art:assets/icons/kg.svg",
+        "kind": "file",
+        "path": "assets/icons/kg.svg",
+        "status": "active",
+        "summary": "",
+        "updated_at": "2026-12-06T19:51:28.508Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "art:docker-compose.cloudflare.yml",
       "label": "Artifact",
       "props": {
@@ -390,6 +705,38 @@
       }
     },
     {
+      "id": "art:packages/core/src/queries.ts",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T19:41:48.098Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "unknown",
+        "id": "art:packages/core/src/queries.ts",
+        "kind": "file",
+        "path": "packages/core/src/queries.ts",
+        "status": "active",
+        "summary": "Read-only Cypher execution (cypherRead) and structured view exporters",
+        "updated_at": "2026-12-06T19:41:48.098Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:packages/core/src/store-restore.ts",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T19:41:47.984Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "unknown",
+        "id": "art:packages/core/src/store-restore.ts",
+        "kind": "file",
+        "path": "packages/core/src/store-restore.ts",
+        "status": "active",
+        "summary": "Restore log parsing, relation classification, and HTTP restore approval/force guardrails",
+        "updated_at": "2026-12-06T19:41:47.984Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "art:packages/kg-cli",
       "label": "Artifact",
       "props": {
@@ -482,6 +829,22 @@
         "status": "active",
         "summary": "Static and graph invariants gate (circular imports, 127.0.0.1 ports, roQuery, graphs/* & .kg/ integrity)",
         "updated_at": "2026-12-01T20:37:40.019Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:scripts/generate-icons.py",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T19:51:28.074Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "unknown",
+        "id": "art:scripts/generate-icons.py",
+        "kind": "file",
+        "path": "scripts/generate-icons.py",
+        "status": "active",
+        "summary": "",
+        "updated_at": "2026-12-06T19:51:28.074Z",
         "updated_by": "agent:antigravity"
       }
     },
@@ -678,6 +1041,47 @@
       }
     },
     {
+      "id": "dec:jev-retriever-sidecar",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Option A — Embed fast-tier LLM calls and API keys inside kg-mcp (rejected: breaks deterministic offline core invariant and duplicates model config)",
+          "Option B — Opt-in sidecar inside locally_hosted_kg (packages/jev-retriever + docker-compose.jev.yml) talking to kg-mcp strictly over HTTP (selected: zero core coupling, one stack/CLI, trivial to lift into a standalone repo later)",
+          "Option C — Separate standalone repository/service from day one (deferred: extra ops/CI overhead unless Jev later retrieves across non-KG sources)"
+        ],
+        "created_at": "2026-12-06T19:53:49.093Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:jev-retriever-sidecar",
+        "rationale": "Keep locally_hosted_kg (falkordb + kg-mcp) 100% deterministic, offline-capable, and free of LLM keys while cutting smart-model KG token spend by ~70-93% on large graphs. Add two deterministic read primitives (get_node_index, hydrate_nodes) to @repo-graphs/core and kg-mcp, and run an opt-in sidecar container (packages/jev-retriever on 127.0.0.1:8788 via docker-compose.jev.yml, mirroring docker-compose.cloudflare.yml) that talks to kg-mcp strictly over HTTP. The sidecar caches get_node_index by graph seq, calls a pluggable fast-tier / System One TDM backend (TypeSafe Jev, Gemini Flash-Lite, or OpenAI-compatible / Ollama) using neutral option IDs (per fnd:lit-jev-system1-sidecar) to return ONLY { node_ids[], confidence } (never rewriting node payloads), and deterministically hydrates canonical nodes, 1-hop safety edges (SUPERSEDES, GOVERNED_BY, DEPENDS_ON), and always-pinned Constraints / accepted Decisions—falling back to deterministic search_nodes + get_frontier if the fast model is unavailable, unconfigured, or ambiguous.",
+        "source_ref": "docker-compose.cloudflare.yml",
+        "status": "proposed",
+        "title": "Opt-in Jev fast-tier KG retriever sidecar (packages/jev-retriever + docker-compose.jev.yml)",
+        "updated_at": "2026-12-06T19:53:49.093Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:53:49.093Z"
+      }
+    },
+    {
+      "id": "dec:local-managed-cloudflared-config",
+      "label": "Decision",
+      "props": {
+        "alternatives": [
+          "Keep remotely-managed TUNNEL_TOKEN for simpler Zero Trust UI management and mitigate via hardware-key/passkey 2FA on the Cloudflare account",
+          "Support both modes in docker-compose.cloudflare.yml via optional local config.yml overlay"
+        ],
+        "created_at": "2026-12-06T19:41:48.818Z",
+        "created_by": "agent:antigravity",
+        "id": "dec:local-managed-cloudflared-config",
+        "rationale": "With a remotely-managed Cloudflare Tunnel (TUNNEL_TOKEN), anyone who compromises the Cloudflare Zero Trust account can edit Public Hostname ingress rules from the dashboard — and on Docker Desktop for Windows, containers can typically reach Windows host services via host.docker.internal. Switching to a locally-managed tunnel with a read-only mounted config.yml pinned exclusively to http://kg-mcp:8787 plus a catch-all http_status:404 eliminates remote route repointing at the cost of slightly more manual initial setup (cloudflared tunnel create + credentials JSON).",
+        "source_ref": "docker-compose.cloudflare.yml",
+        "status": "proposed",
+        "title": "Prefer locally-managed read-only cloudflared config.yml over remotely-managed TUNNEL_TOKEN to prevent remote route repointing",
+        "updated_at": "2026-12-06T19:41:48.818Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T19:41:48.818Z"
+      }
+    },
+    {
       "id": "dec:per-repo-dot-kg-backups",
       "label": "Decision",
       "props": {
@@ -775,6 +1179,96 @@
       }
     },
     {
+      "id": "fnd:cloudflare-edge-hsts-and-waf-gaps",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:49.340Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:cloudflare-edge-hsts-and-waf-gaps",
+        "kind": "risk",
+        "resolved": false,
+        "source_ref": "docs/CLOUDFLARE_TUNNEL.md",
+        "status": "open",
+        "summary": "Live inspection of https://kg.cognitions.net on 2026-12-06 confirmed Cloudflare Access now blocks unauthenticated requests at the edge with HTTP/2 403 (cf-access-domain: kg.cognitions.net), and authenticated remote kg health works with KG_TOKEN + CF-Access Service Token headers. However, Strict-Transport-Security (HSTS) is not present on responses, and Free-plan WAF Custom Rules (path/method allowlist) + edge Rate Limiting + Cloudflare account passkey/TOTP 2FA are not yet tracked/documented.",
+        "title": "kg.cognitions.net lacks HSTS header, Cloudflare WAF path/method rules, and edge rate limiting",
+        "updated_at": "2026-12-06T19:41:49.340Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:container-sandbox-and-host-escape",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:49.143Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:container-sandbox-and-host-escape",
+        "kind": "risk",
+        "resolved": false,
+        "source_ref": "docker-compose.cloudflare.yml",
+        "status": "open",
+        "summary": "docker-compose.yml and docker-compose.cloudflare.yml leave networks.backend non-internal (FalkorDB has outbound internet egress), omit cap_drop: [ALL], no-new-privileges, read_only, and CPU/RAM/PID limits on cloudflared/kg-mcp, use floating :latest tags for cloudflared and falkordb, and use a remotely-managed TUNNEL_TOKEN where a Cloudflare account compromise could repoint tunnel ingress to Windows host services via host.docker.internal.",
+        "title": "Containers lack sandboxing/resource limits, backend allows egress, images float on :latest, and remote TUNNEL_TOKEN can reach host.docker.internal",
+        "updated_at": "2026-12-06T19:41:49.143Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:health-unauth-db-ping-and-error-leak",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:49.039Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:health-unauth-db-ping-and-error-leak",
+        "kind": "risk",
+        "resolved": false,
+        "source_ref": "packages/mcp-server/src/index.ts",
+        "status": "open",
+        "summary": "handleHealth() in packages/mcp-server/src/index.ts runs await store.ping() (db.list()) before checking authorized, and returns raw (err as Error).message on exceptions. If Cloudflare Access is ever disabled or misconfigured, unauthenticated /health traffic hits FalkorDB directly and can leak internal error details.",
+        "title": "Unauthenticated GET /health queries FalkorDB and leaks raw error messages",
+        "updated_at": "2026-12-06T19:41:49.039Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:jev-kg-token-economics",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:53:49.572Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:jev-kg-token-economics",
+        "kind": "benchmark",
+        "resolved": false,
+        "source_ref": "ai_ide/docs/google-models-and-pricing.md; ai_ide/.kg/snapshot.json",
+        "status": "open",
+        "summary": "Measured against ai_ide/.kg/snapshot.json (~330 KB, 183 nodes, 237 edges, ~80-90k tokens raw) and Gemini Nov 2026 pricing (gemini-3.5-flash-lite $0.30/$2.50 vs gemini-4-hydrogen $1.50/$7.50, neon $3/$15, carbon $4/$20 per 1M). For a 50k-token KG with ~3k relevant tokens: (1) dumping raw KG to carbon = $0.200/turn; (2) fast selector reading 50k raw + 3k to carbon = $0.027/turn (~86% savings); (3) deterministic 1-line compact index (~4k) -> fast ID-only selector -> deterministic 1-hop hydration (~3k) = $0.013/turn (~93% savings), plus major smart-model thinking-token savings ($7.50-$20/1M output). Context caching (90-95% input discount) narrows the gap for static single-session KGs, whereas Jev pre-filtering still wins when the KG mutates frequently, when cold/fresh agents are dispatched per task (e.g. Copilot CLI / playbook spawns with no shared KV cache), or when graph noise inflates thinking tokens. Main failure mode is silent omissions (false negatives), mitigated by deterministic pinned Constraints/accepted Decisions, automatic 1-hop SUPERSEDES/GOVERNED_BY/DEPENDS_ON expansion, and confidence='ambiguous' fallback.",
+        "title": "Token-cost & caching economics for Jev KG pre-filtering vs raw KG dumping",
+        "updated_at": "2026-12-06T19:53:49.572Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:legacy-repo-graphs-naming-drift",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:53:49.670Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:legacy-repo-graphs-naming-drift",
+        "kind": "risk",
+        "resolved": false,
+        "source_ref": ".kg/config.json",
+        "status": "open",
+        "summary": "Verified terrybuck/repo_graphs is 100% superseded by terrybuck/locally_hosted_kg (0 unique files, 0 open PRs, 0 open issues, 0 extra branches; last commit 4797479). Keeping both repos attached to project workspaces while locally_hosted_kg/.kg/config.json still names its internal FalkorDB graph 'repo_graphs' caused confusion over whether updates targeted the legacy repo or the public locally_hosted_kg repo. Recommended cleanup: detach/archive terrybuck/repo_graphs and decide whether to rename locally_hosted_kg's internal graph ID from 'repo_graphs' to 'locally_hosted_kg'.",
+        "title": "Legacy terrybuck/repo_graphs repo & internal graph-name mismatch cause agent/user confusion",
+        "updated_at": "2026-12-06T19:53:49.670Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "fnd:lit-jev-system1-sidecar",
       "label": "Finding",
       "props": {
@@ -829,6 +1323,24 @@
       }
     },
     {
+      "id": "fnd:missing-origin-rate-limit-and-auth-logs",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:49.241Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:missing-origin-rate-limit-and-auth-logs",
+        "kind": "risk",
+        "resolved": false,
+        "source_ref": "packages/mcp-server/src/index.ts",
+        "status": "open",
+        "summary": "packages/mcp-server/src/index.ts silently returns 401 without logging CF-Connecting-IP/path/status, has no per-IP origin rate limiter, omits X-Content-Type-Options/Cache-Control/X-Frame-Options headers on JSON responses, does not enable Host/Origin DNS-rebinding checks on StreamableHTTPServerTransport, and cypherRead() in packages/core/src/queries.ts executes without a FalkorDB query timeout.",
+        "title": "kg-mcp lacks 401 auth-failure logging, origin rate limiting, security headers, Host/Origin validation, and cypher_read timeouts",
+        "updated_at": "2026-12-06T19:41:49.241Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "fnd:remote-push-manual",
       "label": "Finding",
       "props": {
@@ -843,6 +1355,45 @@
         "summary": "PR #6 automatically syncs local .kg/events.jsonl and .kg/snapshot.json on both CLI writes and MCP writes (via host watcher/tray), but pushing .kg/ off-machine to GitHub still happens only when the user commits and pushes.",
         "title": "Remote GitHub pushes of .kg/ backups still rely on manual git commit/push",
         "updated_at": "2026-12-01T20:37:40.224Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:restore-approval-guardrail-bypass",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:41:48.931Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:restore-approval-guardrail-bypass",
+        "kind": "risk",
+        "resolved": false,
+        "source_ref": "packages/core/src/store-restore.ts",
+        "status": "open",
+        "summary": "hasNewApprovalEvent() in packages/core/src/store-restore.ts only inspects ev.op === 'approve_decision'. Because applyDecisionUpsert() in packages/core/src/store-appliers.ts sets status='accepted' for op === 'seed_decision' and link_nodes replay honors approval_state='accepted', an authenticated remote caller holding KG_API_TOKEN could fast-forward an accepted Decision over POST /graphs/:graph/restore, bypassing con:human-gated-decisions.",
+        "title": "HTTP /graphs/:graph/restore only blocks approve_decision, allowing seed_decision or accepted SUPERSEDES links",
+        "updated_at": "2026-12-06T19:41:48.931Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "fnd:tray-icon-review-fixes",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T19:51:30.258Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:tray-icon-review-fixes",
+        "kind": "risk",
+        "resolution": "Fixed all 5 findings: alpha_composite layers + flush rim + BOX resampling + alpha floor/AND threshold in scripts/generate-icons.py; AppliedDPI-based Get-TrayIconSize + HTTP 503/IsWarning yellow state + Update-StartupShortcutIcon + SHChangeNotify in scripts/windows/kg-tray.ps1 and install-windows-tray.ps1. Verified decoded ICO frames on dark/light backgrounds and static SVG/PS checks.",
+        "resolved": true,
+        "resolved_at": "2026-12-06T19:51:30.759Z",
+        "resolved_by": "agent:antigravity",
+        "source_ref": "",
+        "status": "resolved",
+        "summary": "1) Pillow ImageDraw.Draw on RGBA replaced alpha instead of compositing translucent rim/edges/highlights; 2) Lanczos downsampling left alpha=1..4 corner ringing and fractional padding; 3) powershell.exe is DPI-unaware so SmallIconSize always returned 16x16; 4) existing Startup .lnk retained PowerShell icon without SHChangeNotify; 5) kg-tray.ps1 ignored HTTP 503 JSON bodies and mapped Degraded/Auth-token-mismatch to red instead of yellow warn.",
+        "title": "Pro review caught Pillow alpha-hole compositing, Lanczos fringe, DPI-unaware PS 5.1 SmallIconSize, stale .lnk cache, and HTTP 503 degraded misclassification",
+        "updated_at": "2026-12-06T19:51:30.759Z",
         "updated_by": "agent:antigravity"
       }
     },
@@ -944,6 +1495,55 @@
     }
   ],
   "edges": [
+    {
+      "src": "act:cleanup-legacy-repo-and-graph-name",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.760Z"
+      }
+    },
+    {
+      "src": "act:configure-cloudflare-waf-hsts",
+      "type": "GOVERNED_BY",
+      "dst": "dec:cloudflare-tunnel-remote-access",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.788Z",
+        "reason": "Adds Cloudflare edge WAF/HSTS/rate-limiting/2FA hardening for the remote tunnel",
+        "updated_at": "2026-12-06T19:41:50.788Z"
+      }
+    },
+    {
+      "src": "act:configure-cloudflare-waf-hsts",
+      "type": "PART_OF",
+      "dst": "act:ws-tunnel-hardening",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.588Z"
+      }
+    },
+    {
+      "src": "act:configure-cloudflare-waf-hsts",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.588Z"
+      }
+    },
+    {
+      "src": "act:configure-cloudflare-waf-hsts",
+      "type": "TOUCHES",
+      "dst": "art:docs/CLOUDFLARE_TUNNEL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.882Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:50.882Z"
+      }
+    },
     {
       "src": "act:core-kg-mcp",
       "type": "GOVERNED_BY",
@@ -1090,6 +1690,170 @@
       }
     },
     {
+      "src": "act:harden-docker-tunnel-containers",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.208Z",
+        "reason": "Extends localhost-only binding invariant with backend internal network and container sandboxing",
+        "updated_at": "2026-12-06T19:41:50.208Z"
+      }
+    },
+    {
+      "src": "act:harden-docker-tunnel-containers",
+      "type": "GOVERNED_BY",
+      "dst": "dec:local-managed-cloudflared-config",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.308Z",
+        "reason": "Local vs remote cloudflared ingress mode awaits human decision",
+        "updated_at": "2026-12-06T19:41:50.308Z"
+      }
+    },
+    {
+      "src": "act:harden-docker-tunnel-containers",
+      "type": "PART_OF",
+      "dst": "act:ws-tunnel-hardening",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.481Z"
+      }
+    },
+    {
+      "src": "act:harden-docker-tunnel-containers",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.481Z"
+      }
+    },
+    {
+      "src": "act:harden-docker-tunnel-containers",
+      "type": "TOUCHES",
+      "dst": "art:docker-compose.cloudflare.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.590Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:50.590Z"
+      }
+    },
+    {
+      "src": "act:harden-docker-tunnel-containers",
+      "type": "TOUCHES",
+      "dst": "art:docker-compose.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.450Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:50.450Z"
+      }
+    },
+    {
+      "src": "act:harden-docker-tunnel-containers",
+      "type": "TOUCHES",
+      "dst": "art:docs/CLOUDFLARE_TUNNEL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.691Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:50.691Z"
+      }
+    },
+    {
+      "src": "act:harden-mcp-origin-security",
+      "type": "GOVERNED_BY",
+      "dst": "con:readonly-cypher-enforced",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.792Z",
+        "reason": "Bounds cypher_read execution with timeout while preserving read-only invariant",
+        "updated_at": "2026-12-06T19:41:49.792Z"
+      }
+    },
+    {
+      "src": "act:harden-mcp-origin-security",
+      "type": "PART_OF",
+      "dst": "act:ws-tunnel-hardening",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.378Z"
+      }
+    },
+    {
+      "src": "act:harden-mcp-origin-security",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.378Z"
+      }
+    },
+    {
+      "src": "act:harden-mcp-origin-security",
+      "type": "TOUCHES",
+      "dst": "art:packages/core/src/queries.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.072Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:50.072Z"
+      }
+    },
+    {
+      "src": "act:harden-mcp-origin-security",
+      "type": "TOUCHES",
+      "dst": "art:packages/mcp-server/src/index.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.906Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:49.906Z"
+      }
+    },
+    {
+      "src": "act:harden-restore-approval-guardrail",
+      "type": "GOVERNED_BY",
+      "dst": "con:human-gated-decisions",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.534Z",
+        "reason": "Closes HTTP restore bypass of human-gated ADR approval constraint",
+        "updated_at": "2026-12-06T19:41:49.534Z"
+      }
+    },
+    {
+      "src": "act:harden-restore-approval-guardrail",
+      "type": "PART_OF",
+      "dst": "act:ws-tunnel-hardening",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.281Z"
+      }
+    },
+    {
+      "src": "act:harden-restore-approval-guardrail",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.281Z"
+      }
+    },
+    {
+      "src": "act:harden-restore-approval-guardrail",
+      "type": "TOUCHES",
+      "dst": "art:packages/core/src/store-restore.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.645Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:49.645Z"
+      }
+    },
+    {
       "src": "act:history-queries",
       "type": "PART_OF",
       "dst": "phase:history-and-gates",
@@ -1157,6 +1921,210 @@
       "props": {
         "actor": "agent:antigravity",
         "created_at": "2026-12-01T20:37:40.190Z"
+      }
+    },
+    {
+      "src": "act:jev-cli-and-docs",
+      "type": "DEPENDS_ON",
+      "dst": "act:jev-sidecar-service",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.938Z",
+        "reason": "CLI kg relevant targets the running Jev sidecar endpoint",
+        "updated_at": "2026-12-06T19:53:50.938Z"
+      }
+    },
+    {
+      "src": "act:jev-cli-and-docs",
+      "type": "PART_OF",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.493Z"
+      }
+    },
+    {
+      "src": "act:jev-cli-and-docs",
+      "type": "TOUCHES",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:51.022Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:53:51.022Z"
+      }
+    },
+    {
+      "src": "act:jev-cli-and-docs",
+      "type": "TOUCHES",
+      "dst": "art:README.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:51.121Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:53:51.121Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.153Z",
+        "updated_at": "2026-12-06T19:53:50.153Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "IMPLEMENTS",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.084Z",
+        "updated_at": "2026-12-06T19:53:50.084Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "PART_OF",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.295Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "TOUCHES",
+      "dst": "art:packages/core",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.257Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:53:50.257Z"
+      }
+    },
+    {
+      "src": "act:jev-deterministic-primitives",
+      "type": "TOUCHES",
+      "dst": "art:packages/mcp-server",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.350Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:53:50.350Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "DEPENDS_ON",
+      "dst": "act:jev-deterministic-primitives",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.417Z",
+        "reason": "Sidecar relies on get_node_index and hydrate_nodes over HTTP",
+        "updated_at": "2026-12-06T19:53:50.417Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "DEPENDS_ON",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.491Z",
+        "reason": "Requires human approval of dec:jev-retriever-sidecar ADR",
+        "updated_at": "2026-12-06T19:53:50.491Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.759Z",
+        "updated_at": "2026-12-06T19:53:50.759Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.667Z",
+        "updated_at": "2026-12-06T19:53:50.667Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "IMPLEMENTS",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.597Z",
+        "updated_at": "2026-12-06T19:53:50.597Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "PART_OF",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.389Z"
+      }
+    },
+    {
+      "src": "act:jev-sidecar-service",
+      "type": "TOUCHES",
+      "dst": "art:docker-compose.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.864Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:53:50.864Z"
+      }
+    },
+    {
+      "src": "act:kg-tray-nodes-links-icon",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:51:27.617Z"
+      }
+    },
+    {
+      "src": "act:kg-tray-nodes-links-icon",
+      "type": "TOUCHES",
+      "dst": "art:assets/icons/kg.svg",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:51:29.839Z",
+        "updated_at": "2026-12-06T19:51:29.839Z"
+      }
+    },
+    {
+      "src": "act:kg-tray-nodes-links-icon",
+      "type": "TOUCHES",
+      "dst": "art:scripts/generate-icons.py",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:51:29.393Z",
+        "updated_at": "2026-12-06T19:51:29.393Z"
+      }
+    },
+    {
+      "src": "act:kg-tray-nodes-links-icon",
+      "type": "TOUCHES",
+      "dst": "art:scripts/windows/kg-tray.ps1",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:51:28.935Z",
+        "updated_at": "2026-12-06T19:51:28.935Z"
       }
     },
     {
@@ -1327,6 +2295,17 @@
     {
       "src": "act:reenable-cf-access-edge-auth",
       "type": "PART_OF",
+      "dst": "act:ws-tunnel-hardening",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.444Z",
+        "reason": "Group existing Cloudflare Access re-enablement & docs slice under the tunnel hardening workstream",
+        "updated_at": "2026-12-06T19:41:49.444Z"
+      }
+    },
+    {
+      "src": "act:reenable-cf-access-edge-auth",
+      "type": "PART_OF",
       "dst": "phase:operations-and-automation",
       "props": {
         "actor": "agent:antigravity",
@@ -1428,6 +2407,35 @@
         "created_at": "2026-12-06T03:37:49.233Z",
         "intent": "modify",
         "updated_at": "2026-12-06T03:37:49.233Z"
+      }
+    },
+    {
+      "src": "act:scoped-rotatable-api-tokens",
+      "type": "PART_OF",
+      "dst": "act:ws-tunnel-hardening",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.706Z"
+      }
+    },
+    {
+      "src": "act:scoped-rotatable-api-tokens",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.706Z"
+      }
+    },
+    {
+      "src": "act:scoped-rotatable-api-tokens",
+      "type": "TOUCHES",
+      "dst": "art:packages/mcp-server/src/auth.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:50.972Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T19:41:50.972Z"
       }
     },
     {
@@ -1572,6 +2580,54 @@
       }
     },
     {
+      "src": "act:ws-jev-retriever",
+      "type": "GOVERNED_BY",
+      "dst": "con:deterministic-quality-gates",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:50.015Z",
+        "updated_at": "2026-12-06T19:53:50.015Z"
+      }
+    },
+    {
+      "src": "act:ws-jev-retriever",
+      "type": "GOVERNED_BY",
+      "dst": "con:localhost-only-binding",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.918Z",
+        "updated_at": "2026-12-06T19:53:49.918Z"
+      }
+    },
+    {
+      "src": "act:ws-jev-retriever",
+      "type": "GOVERNED_BY",
+      "dst": "dec:jev-retriever-sidecar",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.839Z",
+        "updated_at": "2026-12-06T19:53:49.839Z"
+      }
+    },
+    {
+      "src": "act:ws-jev-retriever",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.211Z"
+      }
+    },
+    {
+      "src": "act:ws-tunnel-hardening",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.182Z"
+      }
+    },
+    {
       "src": "fnd:cf-access-service-auth-gotchas",
       "type": "DISCOVERED_IN",
       "dst": "art:docs/CLOUDFLARE_TUNNEL.md",
@@ -1581,12 +2637,87 @@
       }
     },
     {
+      "src": "fnd:cloudflare-edge-hsts-and-waf-gaps",
+      "type": "DISCOVERED_IN",
+      "dst": "art:docs/CLOUDFLARE_TUNNEL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.340Z"
+      }
+    },
+    {
+      "src": "fnd:container-sandbox-and-host-escape",
+      "type": "DISCOVERED_IN",
+      "dst": "art:docker-compose.cloudflare.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.143Z"
+      }
+    },
+    {
+      "src": "fnd:health-unauth-db-ping-and-error-leak",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/mcp-server/src/index.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.039Z"
+      }
+    },
+    {
+      "src": "fnd:jev-kg-token-economics",
+      "type": "DISCOVERED_IN",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.572Z"
+      }
+    },
+    {
+      "src": "fnd:jev-kg-token-economics",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/mcp-server",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:51.207Z",
+        "updated_at": "2026-12-06T19:53:51.207Z"
+      }
+    },
+    {
+      "src": "fnd:legacy-repo-graphs-naming-drift",
+      "type": "DISCOVERED_IN",
+      "dst": "act:cleanup-legacy-repo-and-graph-name",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:51.552Z",
+        "updated_at": "2026-12-06T19:53:51.552Z"
+      }
+    },
+    {
+      "src": "fnd:legacy-repo-graphs-naming-drift",
+      "type": "DISCOVERED_IN",
+      "dst": "act:per-repo-kg-sync",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:49.670Z"
+      }
+    },
+    {
       "src": "fnd:lit-jev-system1-sidecar",
       "type": "DISCOVERED_IN",
       "dst": "act:core-kg-mcp",
       "props": {
         "actor": "agent:antigravity",
         "created_at": "2026-12-06T19:41:01.029Z"
+      }
+    },
+    {
+      "src": "fnd:lit-jev-system1-sidecar",
+      "type": "DISCOVERED_IN",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:51.322Z",
+        "updated_at": "2026-12-06T19:53:51.322Z"
       }
     },
     {
@@ -1606,6 +2737,16 @@
       "props": {
         "actor": "agent:antigravity",
         "created_at": "2026-12-06T19:41:00.934Z"
+      }
+    },
+    {
+      "src": "fnd:lit-kg-parsing-serialization",
+      "type": "DISCOVERED_IN",
+      "dst": "act:ws-jev-retriever",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:53:51.462Z",
+        "updated_at": "2026-12-06T19:53:51.462Z"
       }
     },
     {
@@ -1638,12 +2779,39 @@
       }
     },
     {
+      "src": "fnd:missing-origin-rate-limit-and-auth-logs",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/mcp-server/src/index.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:49.241Z"
+      }
+    },
+    {
       "src": "fnd:remote-push-manual",
       "type": "DISCOVERED_IN",
       "dst": "act:ws-automated-backups",
       "props": {
         "actor": "agent:antigravity",
         "created_at": "2026-12-01T20:37:40.224Z"
+      }
+    },
+    {
+      "src": "fnd:restore-approval-guardrail-bypass",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/core/src/store-restore.ts",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:41:48.931Z"
+      }
+    },
+    {
+      "src": "fnd:tray-icon-review-fixes",
+      "type": "DISCOVERED_IN",
+      "dst": "act:kg-tray-nodes-links-icon",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T19:51:30.258Z"
       }
     },
     {
