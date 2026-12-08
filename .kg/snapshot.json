@@ -1,10 +1,10 @@
 {
   "graph": "repo_graphs",
-  "last_seq": 166,
-  "generated_at": "2026-12-06T19:54:19.113Z",
+  "last_seq": 195,
+  "generated_at": "2026-12-06T20:13:29.404Z",
   "counts": {
-    "nodes": 75,
-    "edges": 132
+    "nodes": 87,
+    "edges": 152
   },
   "nodes": [
     {
@@ -87,19 +87,70 @@
         "acceptance_criteria": [
           "PR #5 updated for .kg/ workflow if needed and merged to main"
         ],
+        "completed_at": "2026-12-06T20:13:19.780Z",
         "created_at": "2026-12-01T20:37:40.207Z",
         "created_by": "agent:antigravity",
         "description": "Repository-level AI agent instruction files documenting kg CLI usage, guardrails, and quality gates (open PR #5 on branch docs/agent-instructions-kg-cli).",
-        "evidence": "",
+        "evidence": "terrybuck/repo_graphs#5 merged at 8167748; carried into public terrybuck/locally_hosted_kg (116e823) and expanded with cross-harness setup/override docs in PR #1 (18c23f8)",
         "id": "act:docs-agent-instructions",
         "kind": "docs",
         "origin": "github",
         "priority": "p2",
-        "status": "in_progress",
+        "status": "done",
+        "status_rationale": "Close completed agent instructions slice already merged to main",
         "title": "Add AGENTS.md and .github/copilot-instructions.md for kg CLI",
-        "updated_at": "2026-12-01T20:37:40.207Z",
+        "updated_at": "2026-12-06T20:13:19.780Z",
         "updated_by": "agent:antigravity",
         "valid_from": "2026-12-01T20:37:40.207Z"
+      }
+    },
+    {
+      "id": "act:docs-setup-ingestion-and-harnesses",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "README.md covers prerequisites, 5-step setup, AI ingestion prompt, harness matrix, overrides, and caveats",
+          "docs/INGESTION.md and skills/kg-ingest/SKILL.md added and verified against live schema and CLI arg parser",
+          "knowledge-graph-cli and kg-ingest skills synced to Antigravity"
+        ],
+        "completed_at": "2026-12-06T20:13:20.206Z",
+        "created_at": "2026-12-06T20:13:20.206Z",
+        "created_by": "agent:antigravity",
+        "description": "Rewrote README.md with Prerequisites table, 5-step human setup guide, AI ingestion prompt, IDE/harness compatibility matrix (Antigravity, Claude Code, Codex, Copilot, Cursor, Windsurf, Cline, etc.), install/runtime overrides, and caveats; added docs/INGESTION.md playbook and standalone skills/kg-ingest/SKILL.md; added Section 8 ingestion workflow and fixed CLI examples in skills/knowledge-graph-cli/SKILL.md.",
+        "evidence": "terrybuck/locally_hosted_kg#1 merged at 18c23f8 (Pro-reviewed + CI gates 46997099010 passed in 7m38s); cloud Antigravity skills updated",
+        "id": "act:docs-setup-ingestion-and-harnesses",
+        "kind": "docs",
+        "origin": "agent",
+        "priority": "p1",
+        "status": "done",
+        "title": "Add human setup guide, prerequisites, ingestion playbook, kg-ingest skill, and cross-harness overrides/caveats",
+        "updated_at": "2026-12-06T20:13:20.206Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T20:13:20.206Z"
+      }
+    },
+    {
+      "id": "act:fix-kg-cli-summary-and-supersede-args",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Space-separated --summary \"<text>\" populates the tool summary argument on finding, set-gate, and upsert-artifact without colliding with global --summary",
+          "kg supersede-action <new_id> <old_id> and kg propose-supersede <new_dec_id> <old_dec_id> map positionals to new_action_id/old_action_id and new_decision_id/old_decision_id",
+          "Unit tests cover both fixes and npm run gates passes (including CRAP <= 6 and Stryker >= 80%)"
+        ],
+        "created_at": "2026-12-06T20:13:20.478Z",
+        "created_by": "agent:antigravity",
+        "description": "Fix two CLI parser/command-spec defects identified during Pro review of PR #1: (1) space-separated --summary \"<text>\" on record_finding, update_artifact_gate, and upsert_artifact collides with global --summary output-format flag in GLOBAL_BOOL_SETTERS (args.ts:61,171-174); (2) supersede-action and propose-supersede positionals in commands.ts:172,191 bind to new_id/old_id instead of schema-required new_action_id/old_action_id and new_decision_id/old_decision_id.",
+        "evidence": "",
+        "id": "act:fix-kg-cli-summary-and-supersede-args",
+        "kind": "bug",
+        "origin": "review:pr-1",
+        "priority": "p2",
+        "status": "open",
+        "title": "Fix kg CLI --summary flag collision and supersede positional argument mapping",
+        "updated_at": "2026-12-06T20:13:20.478Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T20:13:20.478Z"
       }
     },
     {
@@ -337,19 +388,72 @@
           "Empty restores rejected; force-restore, new approvals, and graph clear gated to human host admin CLI",
           "PR #6 merged with all CI gates green"
         ],
+        "completed_at": "2026-12-06T20:13:19.911Z",
         "created_at": "2026-12-01T20:37:40.154Z",
         "created_by": "agent:antigravity",
         "description": "PR #6 on feat/repo-local-kg-backup: per-repo/local-folder .kg/ auto-backup on CLI writes, host workspace registry + kg watch + Windows tray /health poller for MCP writes, rollback-safe restoreGraphFromLog, HTTP guardrails blocking force-restore/new approvals/empty restores, and human-only host CLI npm run restore & npm run clear.",
-        "evidence": "",
+        "evidence": "terrybuck/repo_graphs#6 merged at 38c8b42; validated end-to-end via terrybuck/ai_ide#103 (.kg/ migration, 361 events) and fresh FalkorDB host CLI restore tests",
         "id": "act:per-repo-kg-sync",
         "kind": "slice",
         "origin": "github",
         "priority": "p0",
-        "status": "in_progress",
+        "status": "done",
+        "status_rationale": "Close completed per-repo .kg/ sync slice already merged to main",
         "title": "Per-repo .kg/ backup/restore/sync, MCP host watcher, and human-only restore/clear guardrails (PR #6)",
-        "updated_at": "2026-12-01T20:37:40.154Z",
+        "updated_at": "2026-12-06T20:13:19.911Z",
         "updated_by": "agent:antigravity",
         "valid_from": "2026-12-01T20:37:40.154Z"
+      }
+    },
+    {
+      "id": "act:public-installers-and-release-workflow",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "Windows bootstrap.ps1 and install-kg-cli.ps1 work on PS 5.1+ without gh via TLS 1.2 and public HTTPS fallbacks",
+          "scripts/install-kg.sh handles curl|bash, EXIT trap exit codes, --wait validation, and public release fallback without gh",
+          ".github/workflows/release.yml builds, lints, unit-tests, smoke-tests, and publishes kg.mjs + kg.mjs.sha256 on v* tags",
+          "v0.1.0 release live and verified end-to-end without gh CLI"
+        ],
+        "completed_at": "2026-12-06T20:13:20.335Z",
+        "created_at": "2026-12-06T20:13:20.335Z",
+        "created_by": "agent:antigravity",
+        "description": "Made gh CLI optional in scripts/windows/bootstrap.ps1 with public HTTPS git clone, archive zipball, TLS 1.2 on PowerShell 5.1, pre-update tray stop, .kg/ preservation, and legacy repo_graphs origin migration; added direct public HTTPS fallbacks (raw SKILL.md + releases/latest/download/kg.mjs) to install-kg-cli.ps1 and install-kg.sh; hardened install-kg.sh EXIT trap and curl|bash handling; added .github/workflows/release.yml and published v0.1.0 with kg.mjs + kg.mjs.sha256.",
+        "evidence": "terrybuck/locally_hosted_kg#2 (36ada79), #3 (33e29c0, Pro-reviewed + CI gates 47014527057 passed), and v0.1.0 release (run 47013334791) with kg.mjs (84,686 bytes) + kg.mjs.sha256 verified via no-gh install-kg.sh",
+        "id": "act:public-installers-and-release-workflow",
+        "kind": "slice",
+        "origin": "agent",
+        "priority": "p1",
+        "status": "done",
+        "title": "Support no-gh public HTTPS installers, harden PS 5.1/Bash scripts, and automate v* GitHub Releases",
+        "updated_at": "2026-12-06T20:13:20.335Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T20:13:20.335Z"
+      }
+    },
+    {
+      "id": "act:public-release-locally-hosted-kg",
+      "label": "Action",
+      "props": {
+        "acceptance_criteria": [
+          "ai_ide graph files verified SHA-256 identical and GraphEventSchema valid in terrybuck/ai_ide/.kg/",
+          "graphs/ai_ide/, seed-ai-ide.ts, reconcile-ai-ide.ts, and all private ai_ide references removed",
+          "Public terrybuck/locally_hosted_kg published with zero private refs in full git history and green CI gates"
+        ],
+        "completed_at": "2026-12-06T20:13:20.029Z",
+        "created_at": "2026-12-06T20:13:20.029Z",
+        "created_by": "agent:antigravity",
+        "description": "Migrated graphs/ai_ide/ (361 events, 183 nodes, 237 edges, 77 raw issues) into terrybuck/ai_ide/.kg/, removed graphs/ai_ide/ and ai_ide-specific CLI scripts/fixtures, generalized exclude_seed to cli:seed*, updated scripts/check-invariants.mjs for empty graphs/ when .kg/ validates, updated repo slugs to terrybuck/locally_hosted_kg, and published a zero-leak single-commit root history to public repo terrybuck/locally_hosted_kg.",
+        "evidence": "terrybuck/ai_ide#103 (cb79728), repo_graphs#9 (189ea33), repo_graphs#10 (4797479), terrybuck/locally_hosted_kg clean root commit 116e823 (CI gates 46994229466 passed, 0 private matches in git log -p)",
+        "id": "act:public-release-locally-hosted-kg",
+        "kind": "slice",
+        "origin": "agent",
+        "priority": "p0",
+        "status": "done",
+        "title": "Migrate ai_ide graph out, scrub private references, and publish clean public terrybuck/locally_hosted_kg",
+        "updated_at": "2026-12-06T20:13:20.029Z",
+        "updated_by": "agent:antigravity",
+        "valid_from": "2026-12-06T20:13:20.029Z"
       }
     },
     {
@@ -593,6 +697,22 @@
       }
     },
     {
+      "id": "art:.github/workflows/release.yml",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T20:13:21.270Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:.github/workflows/release.yml",
+        "kind": "gate",
+        "path": ".github/workflows/release.yml",
+        "status": "active",
+        "summary": "GitHub Actions release workflow that validates semver tags, runs lint/unit/bundle smoke checks, and publishes kg.mjs + kg.mjs.sha256",
+        "updated_at": "2026-12-06T20:13:21.270Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "art:assets/icons/kg.svg",
       "label": "Artifact",
       "props": {
@@ -653,6 +773,22 @@
         "status": "active",
         "summary": "Setup guide for exposing local kg-mcp via Cloudflare Tunnel, Bearer auth, and optional Cloudflare Access",
         "updated_at": "2026-12-06T03:36:22.975Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:docs/INGESTION.md",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T20:13:20.606Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:docs/INGESTION.md",
+        "kind": "doc",
+        "path": "docs/INGESTION.md",
+        "status": "active",
+        "summary": "Human + AI project ingestion playbook covering AI prompt, ontology/ID conventions, Phase/Constraint JSONL seeding, kg batch examples, and troubleshooting",
+        "updated_at": "2026-12-06T20:13:20.606Z",
         "updated_by": "agent:antigravity"
       }
     },
@@ -849,6 +985,54 @@
       }
     },
     {
+      "id": "art:scripts/install-kg.sh",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T20:13:21.167Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:scripts/install-kg.sh",
+        "kind": "file",
+        "path": "scripts/install-kg.sh",
+        "status": "active",
+        "summary": "Linux/macOS/WSL kg CLI and global skill installer with curl|bash safety, public GitHub raw/release fallbacks, and uninstall support",
+        "updated_at": "2026-12-06T20:13:21.167Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:scripts/windows/bootstrap.ps1",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T20:13:20.943Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:scripts/windows/bootstrap.ps1",
+        "kind": "file",
+        "path": "scripts/windows/bootstrap.ps1",
+        "status": "active",
+        "summary": "No-gh Windows 1-shot bootstrap installer/updater with PS 5.1 TLS 1.2, public HTTPS clone/zipball, tray lifecycle, .kg/ preservation, and legacy origin migration",
+        "updated_at": "2026-12-06T20:13:20.943Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:scripts/windows/install-kg-cli.ps1",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T20:13:21.071Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:scripts/windows/install-kg-cli.ps1",
+        "kind": "file",
+        "path": "scripts/windows/install-kg-cli.ps1",
+        "status": "active",
+        "summary": "Windows kg CLI and global skill installer with server wait polling, PS 5.1 TLS 1.2, public GitHub raw/release fallbacks, and gh fallback",
+        "updated_at": "2026-12-06T20:13:21.071Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "art:scripts/windows/kg-tray.ps1",
       "label": "Artifact",
       "props": {
@@ -861,6 +1045,38 @@
         "status": "active",
         "summary": "Windows WinForms system tray controller with health polling, Docker compose actions, and automatic .kg/ watcher trigger",
         "updated_at": "2026-12-01T20:37:39.989Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:skills/kg-ingest/SKILL.md",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T20:13:20.840Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:skills/kg-ingest/SKILL.md",
+        "kind": "doc",
+        "path": "skills/kg-ingest/SKILL.md",
+        "status": "active",
+        "summary": "Standalone ingestion skill guiding AI agents to bootstrap and ingest existing repos or local folders into a Knowledge Graph",
+        "updated_at": "2026-12-06T20:13:20.840Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
+      "id": "art:skills/knowledge-graph-cli/SKILL.md",
+      "label": "Artifact",
+      "props": {
+        "created_at": "2026-12-06T20:13:20.746Z",
+        "created_by": "agent:antigravity",
+        "gate_status": "pass",
+        "id": "art:skills/knowledge-graph-cli/SKILL.md",
+        "kind": "doc",
+        "path": "skills/knowledge-graph-cli/SKILL.md",
+        "status": "active",
+        "summary": "Canonical global skill for kg CLI setup, reads/writes, .kg/ sync, guardrails, and Section 8 project bootstrapping/ingestion",
+        "updated_at": "2026-12-06T20:13:20.746Z",
         "updated_by": "agent:antigravity"
       }
     },
@@ -1251,6 +1467,24 @@
       }
     },
     {
+      "id": "fnd:kg-cli-arg-collisions-and-positional-mismatch",
+      "label": "Finding",
+      "props": {
+        "blocking": false,
+        "created_at": "2026-12-06T20:13:21.384Z",
+        "created_by": "agent:antigravity",
+        "id": "fnd:kg-cli-arg-collisions-and-positional-mismatch",
+        "kind": "bug_root_cause",
+        "resolved": false,
+        "source_ref": "terrybuck/locally_hosted_kg#1",
+        "status": "open",
+        "summary": "Pro review of PR #1 caught two real defects in packages/kg-cli: (1) GLOBAL_BOOL_SETTERS in args.ts:61,171-174 intercepts space-separated --summary \"<text>\" on record_finding, update_artifact_gate, and upsert_artifact, switching output format and silently dropping summary unless inline --summary=\"...\" is passed; (2) commands.ts:172,191 map supersede-action and propose-supersede positionals to new_id/old_id instead of schema-required new_action_id/old_action_id and new_decision_id/old_decision_id, causing positional invocations to fail with exit code 2. Docs were updated with working syntax in PR #1; code fix tracked in act:fix-kg-cli-summary-and-supersede-args.",
+        "title": "kg CLI --summary global flag collides with tool summary args and supersede positionals mismatch schema",
+        "updated_at": "2026-12-06T20:13:21.384Z",
+        "updated_by": "agent:antigravity"
+      }
+    },
+    {
       "id": "fnd:legacy-repo-graphs-naming-drift",
       "label": "Finding",
       "props": {
@@ -1497,6 +1731,16 @@
   "edges": [
     {
       "src": "act:cleanup-legacy-repo-and-graph-name",
+      "type": "DEPENDS_ON",
+      "dst": "act:public-release-locally-hosted-kg",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:23.114Z",
+        "updated_at": "2026-12-06T20:13:23.114Z"
+      }
+    },
+    {
+      "src": "act:cleanup-legacy-repo-and-graph-name",
       "type": "PART_OF",
       "dst": "phase:operations-and-automation",
       "props": {
@@ -1687,6 +1931,79 @@
       "props": {
         "actor": "agent:antigravity",
         "created_at": "2026-12-01T20:37:40.207Z"
+      }
+    },
+    {
+      "src": "act:docs-setup-ingestion-and-harnesses",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:20.206Z"
+      }
+    },
+    {
+      "src": "act:docs-setup-ingestion-and-harnesses",
+      "type": "TOUCHES",
+      "dst": "art:docs/INGESTION.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.106Z",
+        "intent": "create",
+        "updated_at": "2026-12-06T20:13:22.106Z"
+      }
+    },
+    {
+      "src": "act:docs-setup-ingestion-and-harnesses",
+      "type": "TOUCHES",
+      "dst": "art:README.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.011Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:22.011Z"
+      }
+    },
+    {
+      "src": "act:docs-setup-ingestion-and-harnesses",
+      "type": "TOUCHES",
+      "dst": "art:skills/kg-ingest/SKILL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.313Z",
+        "intent": "create",
+        "updated_at": "2026-12-06T20:13:22.313Z"
+      }
+    },
+    {
+      "src": "act:docs-setup-ingestion-and-harnesses",
+      "type": "TOUCHES",
+      "dst": "art:skills/knowledge-graph-cli/SKILL.md",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.229Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:22.229Z"
+      }
+    },
+    {
+      "src": "act:fix-kg-cli-summary-and-supersede-args",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:20.478Z"
+      }
+    },
+    {
+      "src": "act:fix-kg-cli-summary-and-supersede-args",
+      "type": "TOUCHES",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.891Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:22.891Z"
       }
     },
     {
@@ -2223,6 +2540,112 @@
       }
     },
     {
+      "src": "act:public-installers-and-release-workflow",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:20.335Z"
+      }
+    },
+    {
+      "src": "act:public-installers-and-release-workflow",
+      "type": "TOUCHES",
+      "dst": "art:.github/workflows/release.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.795Z",
+        "intent": "create",
+        "updated_at": "2026-12-06T20:13:22.795Z"
+      }
+    },
+    {
+      "src": "act:public-installers-and-release-workflow",
+      "type": "TOUCHES",
+      "dst": "art:scripts/install-kg.sh",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.715Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:22.715Z"
+      }
+    },
+    {
+      "src": "act:public-installers-and-release-workflow",
+      "type": "TOUCHES",
+      "dst": "art:scripts/windows/bootstrap.ps1",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.403Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:22.403Z"
+      }
+    },
+    {
+      "src": "act:public-installers-and-release-workflow",
+      "type": "TOUCHES",
+      "dst": "art:scripts/windows/install-kg-cli.ps1",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.522Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:22.522Z"
+      }
+    },
+    {
+      "src": "act:public-release-locally-hosted-kg",
+      "type": "PART_OF",
+      "dst": "phase:operations-and-automation",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:20.029Z"
+      }
+    },
+    {
+      "src": "act:public-release-locally-hosted-kg",
+      "type": "TOUCHES",
+      "dst": "art:docker-compose.yml",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:21.599Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:21.599Z"
+      }
+    },
+    {
+      "src": "act:public-release-locally-hosted-kg",
+      "type": "TOUCHES",
+      "dst": "art:packages/cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:21.739Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:21.739Z"
+      }
+    },
+    {
+      "src": "act:public-release-locally-hosted-kg",
+      "type": "TOUCHES",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:21.884Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:21.884Z"
+      }
+    },
+    {
+      "src": "act:public-release-locally-hosted-kg",
+      "type": "TOUCHES",
+      "dst": "art:scripts/check-invariants.mjs",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:21.469Z",
+        "intent": "modify",
+        "updated_at": "2026-12-06T20:13:21.469Z"
+      }
+    },
+    {
       "src": "act:quality-gates",
       "type": "GOVERNED_BY",
       "dst": "con:deterministic-quality-gates",
@@ -2680,6 +3103,25 @@
         "actor": "agent:antigravity",
         "created_at": "2026-12-06T19:53:51.207Z",
         "updated_at": "2026-12-06T19:53:51.207Z"
+      }
+    },
+    {
+      "src": "fnd:kg-cli-arg-collisions-and-positional-mismatch",
+      "type": "DISCOVERED_IN",
+      "dst": "act:fix-kg-cli-summary-and-supersede-args",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:22.980Z",
+        "updated_at": "2026-12-06T20:13:22.980Z"
+      }
+    },
+    {
+      "src": "fnd:kg-cli-arg-collisions-and-positional-mismatch",
+      "type": "DISCOVERED_IN",
+      "dst": "art:packages/kg-cli",
+      "props": {
+        "actor": "agent:antigravity",
+        "created_at": "2026-12-06T20:13:21.384Z"
       }
     },
     {
