@@ -1,6 +1,6 @@
 {
   "name": "@repo-graphs/kg-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Self-updating, AI-optimized Knowledge Graph CLI for repo_graphs",
   "type": "module",
   "main": "dist/kg.mjs",
