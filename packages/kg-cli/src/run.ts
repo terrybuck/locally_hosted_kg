@@ -114,6 +114,59 @@ async function runHealthCommand(
   );
 }
 
+async function runRelevantCommand(io: CliIo, parsed: ParsedInvocation): Promise<void> {
+  const query = parsed.positionals.join(" ").trim();
+  if (!query) {
+    throw new KgCliError("USAGE_ERROR", 'Usage: kg relevant "<query>" [--max-nodes N] [--recent "..."]', {
+      exitCode: 2,
+    });
+  }
+  const rawMax = parsed.flags["max-nodes"];
+  const maxNodes = typeof rawMax === "string" && Number.isInteger(Number(rawMax)) ? Number(rawMax) : 10;
+  const recent = typeof parsed.flags.recent === "string" ? parsed.flags.recent : undefined;
+  const jevUrl = (io.env.KG_JEV_URL?.trim() || "http://127.0.0.1:8788").replace(/\/+$/, "");
+
+  try {
+    const res = await io.fetchImpl(`${jevUrl}/retrieve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(parsed.global.graph ? { graph: parsed.global.graph } : {}),
+        query,
+        max_nodes: maxNodes,
+        ...(recent ? { recent } : {}),
+      }),
+      signal: AbortSignal.timeout(parsed.global.timeoutMs),
+    });
+    if (res.ok) {
+      const payload: unknown = await res.json();
+      emitData(io, parsed, payload, "relevant");
+      return;
+    }
+  } catch {
+    // Fall back deterministically below when sidecar is stopped or unreachable
+  }
+
+  const opts = makeClientOpts(io, parsed);
+  const graphArg = parsed.global.graph ? { graph: parsed.global.graph } : {};
+  const [search, frontier] = await Promise.all([
+    callServerTool(parsed.global.url, "search_nodes", { ...graphArg, query, limit: maxNodes }, opts),
+    callServerTool(parsed.global.url, "get_frontier", { ...graphArg, limit: Math.min(maxNodes, 10) }, opts),
+  ]);
+  emitData(
+    io,
+    parsed,
+    {
+      mode: "deterministic_fallback",
+      query,
+      jev_url: jevUrl,
+      search,
+      frontier,
+    },
+    "relevant",
+  );
+}
+
 async function runBriefCommand(io: CliIo, parsed: ParsedInvocation): Promise<void> {
   const opts = makeClientOpts(io, parsed);
   const graphArg = parsed.global.graph ? { graph: parsed.global.graph } : {};
@@ -337,6 +390,7 @@ const BUILTIN_COMMANDS: Record<string, BuiltinHandler> = {
   health: runHealthCommand,
   doctor: runHealthCommand,
   brief: runBriefCommand,
+  relevant: runRelevantCommand,
   tools: runToolsCommand,
   schema: runSchemaCommand,
   batch: runBatchCommand,

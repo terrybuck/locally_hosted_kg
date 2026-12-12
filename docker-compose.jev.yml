@@ -1,0 +1,23 @@
+# Opt-in Jev fast-tier KG retriever sidecar overlay.
+# Keeps core docker-compose.yml 100% deterministic, offline, and LLM-free.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.jev.yml up -d --build
+services:
+  jev-retriever:
+    build:
+      context: .
+      dockerfile: packages/jev-retriever/Dockerfile
+    container_name: repo-graphs-jev-retriever
+    restart: unless-stopped
+    depends_on:
+      - kg-mcp
+    ports:
+      - "127.0.0.1:8788:8788"
+    environment:
+      KG_MCP_URL: http://kg-mcp:8787
+      KG_API_TOKEN: ${KG_API_TOKEN:-}
+      DEFAULT_GRAPH: ${DEFAULT_GRAPH:-repo_graphs}
+      JEV_BACKEND: ${JEV_BACKEND:-none}
+      JEV_BACKEND_URL: ${JEV_BACKEND_URL:-}
+      JEV_API_KEY: ${JEV_API_KEY:-}
+      JEV_MODEL: ${JEV_MODEL:-gemini-3.5-flash-lite}
+      JEV_TIMEOUT_MS: ${JEV_TIMEOUT_MS:-4000}

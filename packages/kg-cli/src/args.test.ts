@@ -225,4 +225,30 @@ describe("kg-cli argument parsing and schema coercion", () => {
       expect(e.hint).toContain("kg schema update_action_status");
     }
   });
+
+  it("treats space-separated --summary as a tool value on summary-accepting write commands and maps supersede positionals", () => {
+    const gateParsed = parseArgv(
+      ["set-gate", "art:1", "pass", "--summary", "All gates green", "-a", "agent:ai", "-r", "CI"],
+      {},
+      false,
+    );
+    expect(gateParsed.flags.summary).toBe("All gates green");
+    expect(gateParsed.global.format).toBe("compact");
+    expect(gateParsed.positionals).toEqual(["art:1", "pass"]);
+
+    const findingParsed = parseArgv(
+      ["finding", "fnd:1", "act:1", "--summary", "Details here"],
+      {},
+      false,
+    );
+    expect(findingParsed.flags.summary).toBe("Details here");
+
+    // Read commands still treat --summary as global output format
+    const frontierParsed = parseArgv(["frontier", "--summary"], {}, false);
+    expect(frontierParsed.global.format).toBe("summary");
+    expect(frontierParsed.flags.summary).toBeUndefined();
+
+    expect(resolveCommandSpec("supersede-action")?.positionals).toEqual(["new_action_id", "old_action_id"]);
+    expect(resolveCommandSpec("propose-supersede")?.positionals).toEqual(["new_decision_id", "old_decision_id"]);
+  });
 });
