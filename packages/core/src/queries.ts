@@ -25,6 +25,14 @@ import {
   type FieldChange,
   type NodeHistoryEntry,
 } from "./queries-node-history.js";
+import {
+  getNodeIndex,
+  hydrateNodes,
+  type HydrateNodesOptions,
+  type HydratedGraphResult,
+  type NodeIndexItem,
+  type NodeIndexResult,
+} from "./queries-retriever.js";
 
 export {
   auditGraph,
@@ -34,9 +42,11 @@ export {
   getDecisionHistory,
   getFrontier,
   getNodeHistory,
+  getNodeIndex,
   getPendingDecisions,
   getPlanTree,
   getSubgraph,
+  hydrateNodes,
   listGraphs,
   searchNodes,
   type AuditReport,
@@ -45,7 +55,11 @@ export {
   type FieldChange,
   type FrontierAction,
   type FrontierResult,
+  type HydrateNodesOptions,
+  type HydratedGraphResult,
   type NodeHistoryEntry,
+  type NodeIndexItem,
+  type NodeIndexResult,
 };
 
 type ViewExporter = (
