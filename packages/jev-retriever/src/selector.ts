@@ -81,6 +81,28 @@ export function resolveSelectedIds(
   return out;
 }
 
+function extractSseJsonLine(text: string): string {
+  if (!text.startsWith("data:")) return text;
+  return (
+    text
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => l.slice(5).trim())
+      .pop() ?? "{}"
+  );
+}
+
+function unwrapMcpRpcPayload(text: string): Record<string, unknown> {
+  const rpc = JSON.parse(extractSseJsonLine(text)) as {
+    error?: { message?: string };
+    result?: { content?: Array<{ text?: string }>; isError?: boolean };
+  };
+  if (rpc.error) throw new Error(rpc.error.message ?? "MCP error");
+  const parsed = JSON.parse(rpc.result?.content?.[0]?.text ?? "{}") as Record<string, unknown>;
+  if (rpc.result?.isError) throw new Error(String(parsed.message ?? "MCP tool error"));
+  return parsed;
+}
+
 export async function callMcpTool(
   config: Pick<RetrieverConfig, "kgUrl" | "kgToken" | "timeoutMs">,
   name: string,
@@ -95,37 +117,61 @@ export async function callMcpTool(
   const res = await fetchFn(`${config.kgUrl.replace(/\/+$/, "")}/mcp`, {
     method: "POST",
     headers,
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
     signal: AbortSignal.timeout(config.timeoutMs),
   });
   if (!res.ok) throw new Error(`kg-mcp HTTP ${res.status}`);
-  const text = await res.text();
-  const jsonLine = text.startsWith("data:")
-    ? text
-        .split(/\r?\n/)
-        .filter((l) => l.startsWith("data:"))
-        .map((l) => l.slice(5).trim())
-        .pop() ?? "{}"
-    : text;
-  const rpc = JSON.parse(jsonLine) as {
-    error?: { message?: string };
-    result?: { content?: Array<{ text?: string }>; isError?: boolean };
-  };
-  if (rpc.error) throw new Error(rpc.error.message ?? "MCP error");
-  const contentText = rpc.result?.content?.[0]?.text ?? "{}";
-  const parsed = JSON.parse(contentText) as Record<string, unknown>;
-  if (rpc.result?.isError) throw new Error(String(parsed.message ?? "MCP tool error"));
-  return parsed;
+  return unwrapMcpRpcPayload(await res.text());
 }
 
 function parseSelectorJson(raw: string): { selected?: string[]; confidence?: string } {
   const cleaned = raw.trim().replace(/^```json\s*/i, "").replace(/```$/, "").trim();
   return JSON.parse(cleaned) as { selected?: string[]; confidence?: string };
+}
+
+function buildBackendBody(
+  config: RetrieverConfig,
+  query: string,
+  recent: string | undefined,
+  lines: string[],
+  maxNodes: number,
+): Record<string, unknown> {
+  if (config.backend === "typesafe-jev") {
+    return {
+      query,
+      options: lines.map((line, i) => ({ id: `opt_${i}`, description: line })),
+      max_choices: maxNodes,
+    };
+  }
+  const prompt = [
+    `Select up to ${maxNodes} relevant neutral option IDs (opt_N) for the query.`,
+    `Return ONLY JSON: {"selected":["opt_0"],"confidence":"high"|"medium"|"ambiguous"}.`,
+    `Query: ${query}`,
+    ...(recent ? [`Recent context: ${recent}`] : []),
+    "Options:",
+    ...lines,
+  ].join("\n");
+  return { model: config.model ?? "gemini-3.5-flash-lite", messages: [{ role: "user", content: prompt }], temperature: 0 };
+}
+
+function extractSelectionFromPayload(payload: Record<string, unknown>): {
+  selectedRaw: string[];
+  confidence: "high" | "medium" | "ambiguous";
+} {
+  let selectedRaw: string[] = [];
+  let confRaw = "medium";
+  if (Array.isArray(payload.selected)) {
+    selectedRaw = payload.selected.map(String);
+    confRaw = typeof payload.confidence === "string" ? payload.confidence : "medium";
+  } else if (Array.isArray(payload.choices)) {
+    const first = payload.choices[0] as { message?: { content?: string } } | undefined;
+    const parsed = parseSelectorJson(first?.message?.content ?? "{}");
+    selectedRaw = Array.isArray(parsed.selected) ? parsed.selected.map(String) : [];
+    confRaw = parsed.confidence ?? "medium";
+  }
+  const confidence: "high" | "medium" | "ambiguous" =
+    confRaw === "high" || confRaw === "medium" ? confRaw : "ambiguous";
+  return { selectedRaw, confidence };
 }
 
 export async function selectWithBackend(
@@ -140,54 +186,17 @@ export async function selectWithBackend(
     return { node_ids: [], confidence: "ambiguous", backend: "none" };
   }
   const { optionToId, lines } = buildNeutralOptionMap(items);
-  const prompt = [
-    `Select up to ${maxNodes} relevant neutral option IDs (opt_N) for the query.`,
-    `Return ONLY JSON: {"selected":["opt_0"],"confidence":"high"|"medium"|"ambiguous"}.`,
-    `Query: ${query}`,
-    ...(recent ? [`Recent context: ${recent}`] : []),
-    "Options:",
-    ...lines,
-  ].join("\n");
-
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
-
-  const body =
-    config.backend === "typesafe-jev"
-      ? {
-          query,
-          options: lines.map((line, i) => ({ id: `opt_${i}`, description: line })),
-          max_choices: maxNodes,
-        }
-      : {
-          model: config.model ?? "gemini-3.5-flash-lite",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0,
-        };
 
   const res = await fetchFn(config.backendUrl, {
     method: "POST",
     headers,
-    body: JSON.stringify(body),
+    body: JSON.stringify(buildBackendBody(config, query, recent, lines, maxNodes)),
     signal: AbortSignal.timeout(config.timeoutMs),
   });
   if (!res.ok) throw new Error(`Fast-tier backend HTTP ${res.status}`);
-  const payload = (await res.json()) as Record<string, unknown>;
-
-  let selectedRaw: string[] = [];
-  let confRaw = "medium";
-  if (Array.isArray(payload.selected)) {
-    selectedRaw = payload.selected.map(String);
-    confRaw = typeof payload.confidence === "string" ? payload.confidence : "medium";
-  } else if (Array.isArray(payload.choices)) {
-    const first = payload.choices[0] as { message?: { content?: string } } | undefined;
-    const parsed = parseSelectorJson(first?.message?.content ?? "{}");
-    selectedRaw = Array.isArray(parsed.selected) ? parsed.selected.map(String) : [];
-    confRaw = parsed.confidence ?? "medium";
-  }
-
-  const confidence: "high" | "medium" | "ambiguous" =
-    confRaw === "high" || confRaw === "medium" ? confRaw : "ambiguous";
+  const { selectedRaw, confidence } = extractSelectionFromPayload((await res.json()) as Record<string, unknown>);
   return {
     node_ids: resolveSelectedIds(selectedRaw, optionToId, maxNodes),
     confidence,

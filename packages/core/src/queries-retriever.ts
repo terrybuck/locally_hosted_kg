@@ -78,6 +78,48 @@ function isPinnedNode(node: { label: string; props: Record<string, unknown> }): 
   return node.label === "Decision" && status === "accepted";
 }
 
+function collectPinnedIds(
+  nodes: Array<{ id: string; label: string; props: Record<string, unknown> }>,
+  includePinned: boolean,
+): Set<string> {
+  const pinnedSet = new Set<string>();
+  if (!includePinned) return pinnedSet;
+  for (const node of nodes) {
+    if (isPinnedNode(node)) pinnedSet.add(node.id);
+  }
+  return pinnedSet;
+}
+
+function expandSafetyEdge(
+  edge: { src: string; type: string; dst: string; props: Record<string, unknown> },
+  coreSet: Set<string>,
+  nodeById: Map<string, { id: string; label: string; props: Record<string, unknown> }>,
+  expandedSet: Set<string>,
+): void {
+  if (!coreSet.has(edge.src) && nodeById.has(edge.src)) expandedSet.add(edge.src);
+  if (!coreSet.has(edge.dst) && nodeById.has(edge.dst)) expandedSet.add(edge.dst);
+}
+
+function collectEdgesAndExpanded(
+  edges: Array<{ src: string; type: string; dst: string; props: Record<string, unknown> }>,
+  coreSet: Set<string>,
+  nodeById: Map<string, { id: string; label: string; props: Record<string, unknown> }>,
+  includeSafety: boolean,
+): { matchedEdges: typeof edges; expandedSet: Set<string> } {
+  const expandedSet = new Set<string>();
+  const matchedEdges: typeof edges = [];
+  for (const edge of edges) {
+    const touchesCore = coreSet.has(edge.src) || coreSet.has(edge.dst);
+    if (includeSafety && SAFETY_EDGE_TYPES.has(edge.type) && touchesCore) {
+      matchedEdges.push(edge);
+      expandSafetyEdge(edge, coreSet, nodeById, expandedSet);
+    } else if (coreSet.has(edge.src) && coreSet.has(edge.dst)) {
+      matchedEdges.push(edge);
+    }
+  }
+  return { matchedEdges, expandedSet };
+}
+
 export async function hydrateNodes(
   store: GraphStore,
   graph: string,
@@ -85,34 +127,16 @@ export async function hydrateNodes(
 ): Promise<HydratedGraphResult> {
   const g = GraphNameSchema.parse(graph);
   const snap = await exportCanonicalSnapshot(store, g);
-  const includePinned = opts.include_pinned ?? true;
-  const includeSafety = opts.include_safety_edges ?? true;
-
   const nodeById = new Map(snap.nodes.map((n) => [n.id, n]));
   const requestedSet = new Set(opts.node_ids.filter((id) => nodeById.has(id)));
-  const pinnedSet = new Set<string>();
-  if (includePinned) {
-    for (const node of snap.nodes) {
-      if (isPinnedNode(node)) pinnedSet.add(node.id);
-    }
-  }
-
+  const pinnedSet = collectPinnedIds(snap.nodes, opts.include_pinned ?? true);
   const coreSet = new Set<string>([...requestedSet, ...pinnedSet]);
-  const expandedSet = new Set<string>();
-  const matchedEdges: typeof snap.edges = [];
-
-  for (const edge of snap.edges) {
-    const touchesCore = coreSet.has(edge.src) || coreSet.has(edge.dst);
-    const isSafety = includeSafety && SAFETY_EDGE_TYPES.has(edge.type);
-    if (isSafety && touchesCore) {
-      matchedEdges.push(edge);
-      if (!coreSet.has(edge.src) && nodeById.has(edge.src)) expandedSet.add(edge.src);
-      if (!coreSet.has(edge.dst) && nodeById.has(edge.dst)) expandedSet.add(edge.dst);
-    } else if (coreSet.has(edge.src) && coreSet.has(edge.dst)) {
-      matchedEdges.push(edge);
-    }
-  }
-
+  const { matchedEdges, expandedSet } = collectEdgesAndExpanded(
+    snap.edges,
+    coreSet,
+    nodeById,
+    opts.include_safety_edges ?? true,
+  );
   const allIds = [...new Set([...coreSet, ...expandedSet])].sort();
   const nodes = allIds
     .map((id) => nodeById.get(id))

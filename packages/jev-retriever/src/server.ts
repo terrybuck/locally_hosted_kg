@@ -9,17 +9,24 @@ const RetrieveBodySchema = z.object({
   recent: z.string().max(4000).optional(),
 });
 
+const VALID_BACKENDS = new Set<RetrieverConfig["backend"]>([
+  "typesafe-jev",
+  "gemini",
+  "openai-compatible",
+  "none",
+]);
+
+function parseBackendName(raw: string | undefined): RetrieverConfig["backend"] {
+  const lowered = (raw ?? "none").toLowerCase() as RetrieverConfig["backend"];
+  return VALID_BACKENDS.has(lowered) ? lowered : "none";
+}
+
 function readConfig(env: NodeJS.ProcessEnv): RetrieverConfig {
-  const rawBackend = (env.JEV_BACKEND ?? "none").toLowerCase();
-  const backend: RetrieverConfig["backend"] =
-    rawBackend === "typesafe-jev" || rawBackend === "gemini" || rawBackend === "openai-compatible"
-      ? rawBackend
-      : "none";
   return {
     kgUrl: env.KG_MCP_URL ?? "http://127.0.0.1:8787",
     kgToken: env.KG_API_TOKEN || env.KG_TOKEN || undefined,
     defaultGraph: env.DEFAULT_GRAPH ?? "repo_graphs",
-    backend,
+    backend: parseBackendName(env.JEV_BACKEND),
     backendUrl: env.JEV_BACKEND_URL || undefined,
     apiKey: env.JEV_API_KEY || undefined,
     model: env.JEV_MODEL || undefined,
@@ -71,5 +78,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`[jev-retriever] listening on http://${host}:${port} (backend=${config.backend})`);
+  process.stdout.write(`[jev-retriever] listening on http://${host}:${port} (backend=${config.backend})\n`);
 });
