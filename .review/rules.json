@@ -1,0 +1,18 @@
+{
+  "mode": "route",
+  "advisory": true,
+  "securityPaths": [
+    "docker-compose*.yml",
+    "packages/mcp-server/**",
+    "packages/core/src/cypher*",
+    "packages/core/src/auth*",
+    "scripts/**"
+  ],
+  "invariants": [
+    "Preserve strict 127.0.0.1 port bindings in docker-compose.yml (no 0.0.0.0 exposure)",
+    "Preserve cypherRead read-only invariant (reject write/mutation clauses)",
+    "Keep .kg/events.jsonl and .kg/snapshot.json in parity on graph mutations",
+    "Human-gated ADRs: agents may only create Decision nodes as proposed, never accepted",
+    "No hard deletes of KG nodes; use supersede, obsolete/deferred, or resolve-finding"
+  ]
+}
