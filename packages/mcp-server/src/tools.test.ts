@@ -143,7 +143,7 @@ describe("MCP tool-helpers and server registration unit tests", () => {
       expect(client.getServerVersion()).toEqual({ name: "repo-graphs-mcp", version: "0.2.0" });
 
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(26);
+      expect(tools.length).toBe(28);
       const byName = new Map(tools.map((t) => [t.name, t]));
       for (const t of tools) {
         expect(t.description?.trim().length).toBeGreaterThan(0);
@@ -177,6 +177,7 @@ describe("MCP tool-helpers and server registration unit tests", () => {
       const frontierRes = await call("get_frontier", { phase: "phase:mvp", kind: "slice", limit: 5 });
       expect(frontierRes.data.graph).toBe("demo_app");
       expect(frontierRes.data.ready.map((a: { id: string }) => a.id)).toEqual(["act:1"]);
+      expect((await call("get_roadmap", { phase: "phase:mvp", kind: "slice" })).data.graph).toBe("demo_app");
       expect((await call("get_action_context", { action_id: "act:1" })).data.action.id).toBe("act:1");
 
       const defaultTree = await call("get_plan_tree");
@@ -315,6 +316,14 @@ describe("MCP tool-helpers and server registration unit tests", () => {
         "approve_decision",
       ]);
 
+      expect(
+        (await call("place_on_roadmap", { ...base, id: "act:1", order: 150, deadline: "2026-08-01" })).data,
+      ).toMatchObject({ id: "act:1", roadmap_order: 150, deadline: "2026-08-01" });
+      expect((await call("place_on_roadmap", { ...base, id: "act:1", unplace: true })).data).toMatchObject({
+        id: "act:1",
+        roadmap_order: null,
+      });
+
       // Reject missing required args on validated write schemas
       expect((await client.callTool({ name: "propose_decision", arguments: {} })).isError).toBe(true);
       expect((await client.callTool({ name: "propose_decision_supersede", arguments: {} })).isError).toBe(true);
@@ -341,7 +350,7 @@ describe("MCP tool-helpers and server registration unit tests", () => {
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     try {
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(25);
+      expect(tools.length).toBe(27);
       expect(tools.some((t) => t.name === "approve_decision")).toBe(false);
     } finally {
       await client.close();

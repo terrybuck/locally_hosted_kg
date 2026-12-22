@@ -3,10 +3,25 @@ import type { GraphStore } from "./store.js";
 
 const PRIORITY_RANK: Record<string, number> = { p0: 0, p1: 1, p2: 2, p3: 3 };
 
+function hasOrder(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function compareRoadmapOrder(a?: number | null, b?: number | null): number {
+  const aPlaced = hasOrder(a);
+  const bPlaced = hasOrder(b);
+  if (aPlaced && bPlaced) return a - b;
+  if (aPlaced) return -1;
+  if (bPlaced) return 1;
+  return 0;
+}
+
 export function prioritySort(
-  a: { priority: string; id: string },
-  b: { priority: string; id: string },
+  a: { priority: string; id: string; roadmap_order?: number | null },
+  b: { priority: string; id: string; roadmap_order?: number | null },
 ): number {
+  const orderCmp = compareRoadmapOrder(a.roadmap_order, b.roadmap_order);
+  if (orderCmp !== 0) return orderCmp;
   const pa = PRIORITY_RANK[a.priority] ?? 9;
   const pb = PRIORITY_RANK[b.priority] ?? 9;
   return pa - pb || a.id.localeCompare(b.id);

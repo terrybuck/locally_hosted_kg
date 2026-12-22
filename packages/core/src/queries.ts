@@ -25,9 +25,18 @@ import {
   type FieldChange,
   type NodeHistoryEntry,
 } from "./queries-node-history.js";
+import {
+  computeRoadmapOrder,
+  getRoadmap,
+  resolveRoadmapPlacement,
+  type RoadmapDepEdge,
+  type RoadmapPlacementOptions,
+  type RoadmapResult,
+} from "./queries-roadmap.js";
 
 export {
   auditGraph,
+  computeRoadmapOrder,
   exportCanonicalSnapshot,
   getActionContext,
   getChangeLog,
@@ -36,8 +45,10 @@ export {
   getNodeHistory,
   getPendingDecisions,
   getPlanTree,
+  getRoadmap,
   getSubgraph,
   listGraphs,
+  resolveRoadmapPlacement,
   searchNodes,
   type AuditReport,
   type BlockerInfo,
@@ -46,6 +57,9 @@ export {
   type FrontierAction,
   type FrontierResult,
   type NodeHistoryEntry,
+  type RoadmapDepEdge,
+  type RoadmapPlacementOptions,
+  type RoadmapResult,
 };
 
 type ViewExporter = (

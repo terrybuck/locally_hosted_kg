@@ -26,6 +26,8 @@ export interface FrontierAction {
   open_children_count: number;
   blockers: BlockerInfo[];
   unlocks_count: number;
+  roadmap_order?: number;
+  deadline?: string;
 }
 
 export interface FrontierResult {
@@ -134,6 +136,15 @@ interface FrontierBuckets {
   obsolete: number;
 }
 
+function applyOptionalRoadmapFields(item: FrontierAction, row: Record<string, unknown>): void {
+  if (typeof row.roadmap_order === "number" && Number.isFinite(row.roadmap_order)) {
+    item.roadmap_order = row.roadmap_order;
+  }
+  if (typeof row.deadline === "string" && row.deadline.length > 0) {
+    item.deadline = row.deadline;
+  }
+}
+
 function toFrontierAction(
   row: Record<string, unknown>,
   phases: string[],
@@ -143,7 +154,7 @@ function toFrontierAction(
   unlocksMap: Map<string, number>,
 ): FrontierAction {
   const id = String(row.id);
-  return {
+  const item: FrontierAction = {
     id,
     title: strOrFallback(row.title, id),
     kind,
@@ -156,6 +167,8 @@ function toFrontierAction(
     blockers: blockersMap.get(id) ?? [],
     unlocks_count: unlocksMap.get(id) ?? 0,
   };
+  applyOptionalRoadmapFields(item, row);
+  return item;
 }
 
 function placeActiveFrontierAction(item: FrontierAction, buckets: FrontierBuckets): void {
@@ -260,6 +273,7 @@ export async function getFrontier(
        WHERE sr.approval_state = 'accepted'
        RETURN a.id AS id, a.title AS title, a.kind AS kind, a.priority AS priority,
               a.status AS status, a.origin AS origin,
+              a.roadmap_order AS roadmap_order, a.deadline AS deadline,
               phases, parent_actions, open_children_count,
               count(DISTINCT sup) AS superseded_by_count`,
       undefined,

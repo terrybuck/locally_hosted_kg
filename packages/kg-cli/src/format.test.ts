@@ -44,6 +44,18 @@ describe("kg-cli output formatting, projection, and prompts", () => {
     expect(frontierText).toContain("- act:c Epic");
     expect(formatOutput({}, "summary", "get_frontier")).toBe("Frontier is empty.");
 
+    const roadmapText = formatOutput(
+      {
+        placed: [{ id: "act:1", title: "First", priority: "p1" }],
+        unplaced: [{ id: "act:2", title: "Backlog", priority: "p2" }],
+      },
+      "summary",
+      "get_roadmap",
+    );
+    expect(roadmapText).toContain("ROADMAP (PRIORITY ORDER) (1):");
+    expect(roadmapText).toContain("UNPLACED BACKLOG (1):");
+    expect(formatOutput({}, "summary", "get_roadmap")).toBe("Roadmap is empty.");
+
     const graphsText = formatOutput(
       { graphs: [{ graph: "demo_app", event_count: 10, in_sync: true }, { name: "g2" }, "plain"] },
       "summary",
