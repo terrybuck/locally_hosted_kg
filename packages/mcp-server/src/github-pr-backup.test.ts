@@ -321,4 +321,20 @@ describe("github-pr-backup end-to-end mocked passes", () => {
     expect(byGraph.gh_fail.message).toContain("403");
     expect(byGraph.str_fail.message).toBe("non-error boom");
   });
+
+  it("falls back to git blob API when Contents API omits content for >1 MB files", async () => {
+    const mockFetch = createMockFetch([
+      [(_m, u) => u.endsWith("/graphs/demo/backup"), () => jsonResp(200, makeBackup("demo", ['{"seq":1}']))],
+      [(_m, u) => u.endsWith("/repos/octo/demo"), () => jsonResp(200, { default_branch: "main" })],
+      [(_m, u) => u.includes("/pulls?state=open"), () => jsonResp(200, [])],
+      [(_m, u) => u.includes("/contents/.kg/events.jsonl"), () => jsonResp(200, { content: "", sha: "large-ev-sha" })],
+      [(_m, u) => u.endsWith("/git/blobs/large-ev-sha"), () => jsonResp(200, { content: b64('{"seq":1}\n') })],
+      [(_m, u) => u.includes("/contents/.kg/snapshot.json"), () => jsonResp(200, { content: "", sha: "large-sn-sha" })],
+      [(_m, u) => u.endsWith("/git/blobs/large-sn-sha"), () => jsonResp(200, { content: b64(JSON.stringify({ last_seq: 1 })) })],
+    ]);
+
+    const summary = await runPrBackupPass(baseCfg, { fetchImpl: mockFetch });
+    expect(summary.up_to_date).toBe(1);
+    expect(summary.errors).toBe(0);
+  });
 });

@@ -63,6 +63,25 @@ function normalizeKgPath(raw: string | undefined): string {
   return cleaned;
 }
 
+function parseRepoSlug(repoSlug: string): { owner: string; repo: string } {
+  const parts = repoSlug.split("/");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    throw new Error(`Invalid repo '${repoSlug}' in KG_BACKUP_REPOS: expected owner/repo`);
+  }
+  return { owner: parts[0], repo: parts[1] };
+}
+
+function splitTargetSpec(target: string): { repoSlug: string; kgPath: string } {
+  const colonIdx = target.indexOf(":");
+  if (colonIdx === -1) {
+    return { repoSlug: target, kgPath: DEFAULT_KG_PATH };
+  }
+  return {
+    repoSlug: target.slice(0, colonIdx).trim(),
+    kgPath: normalizeKgPath(target.slice(colonIdx + 1)),
+  };
+}
+
 function parseSingleMapping(entry: string): RepoBackupMapping {
   const eqIdx = entry.indexOf("=");
   if (eqIdx <= 0 || eqIdx === entry.length - 1) {
@@ -70,15 +89,9 @@ function parseSingleMapping(entry: string): RepoBackupMapping {
   }
   const graph = entry.slice(0, eqIdx).trim();
   GraphNameSchema.parse(graph);
-  const target = entry.slice(eqIdx + 1).trim();
-  const colonIdx = target.indexOf(":");
-  const repoSlug = colonIdx === -1 ? target : target.slice(0, colonIdx).trim();
-  const kgPath = normalizeKgPath(colonIdx === -1 ? undefined : target.slice(colonIdx + 1));
-  const slugParts = repoSlug.split("/");
-  if (slugParts.length !== 2 || !slugParts[0] || !slugParts[1]) {
-    throw new Error(`Invalid repo '${repoSlug}' in KG_BACKUP_REPOS: expected owner/repo`);
-  }
-  return { graph, owner: slugParts[0], repo: slugParts[1], kgPath };
+  const { repoSlug, kgPath } = splitTargetSpec(entry.slice(eqIdx + 1).trim());
+  const { owner, repo } = parseRepoSlug(repoSlug);
+  return { graph, owner, repo, kgPath };
 }
 
 export function parseRepoBackupMappings(raw: string | undefined): RepoBackupMapping[] {
@@ -123,26 +136,35 @@ function splitEventLines(raw: string): string[] {
     .filter((l) => l.length > 0);
 }
 
+function hasPrefixMismatch(remoteLines: string[], serverLines: string[]): boolean {
+  if (remoteLines.length > serverLines.length) {
+    return true;
+  }
+  for (let i = 0; i < remoteLines.length; i++) {
+    if (remoteLines[i] !== serverLines[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function classifyRemoteEvents(
   remoteEvents: string | null,
   serverEvents: string,
   remoteSnapSeq: number | null,
   serverSeq: number,
 ): "up_to_date" | "server_ahead" | "conflict" {
+  if (remoteEvents === null) {
+    return "server_ahead";
+  }
   const serverLines = splitEventLines(serverEvents);
-  const remoteLines = remoteEvents === null ? [] : splitEventLines(remoteEvents);
-  if (remoteLines.length > serverLines.length) {
+  const remoteLines = splitEventLines(remoteEvents);
+  if (hasPrefixMismatch(remoteLines, serverLines)) {
     return "conflict";
   }
-  for (let i = 0; i < remoteLines.length; i++) {
-    if (remoteLines[i] !== serverLines[i]) {
-      return "conflict";
-    }
-  }
-  if (remoteEvents !== null && remoteLines.length === serverLines.length && remoteSnapSeq === serverSeq) {
-    return "up_to_date";
-  }
-  return "server_ahead";
+  return remoteLines.length === serverLines.length && remoteSnapSeq === serverSeq
+    ? "up_to_date"
+    : "server_ahead";
 }
 
 function parseSnapshotSeq(raw: string | null): number | null {
@@ -203,6 +225,26 @@ async function ghRequest<T>(
   return { status: res.status, data: text ? (JSON.parse(text) as T) : null };
 }
 
+function decodeBase64Utf8(content: string): string {
+  return Buffer.from(content.replace(/\s+/g, ""), "base64").toString("utf8");
+}
+
+async function readBlobContent(
+  cfg: PrBackupConfig,
+  mapping: RepoBackupMapping,
+  sha: string | undefined,
+  fetchImpl: typeof fetch,
+): Promise<string | null> {
+  if (!sha) return null;
+  const blob = await ghRequest<{ content?: string }>(
+    cfg,
+    "GET",
+    `/repos/${mapping.owner}/${mapping.repo}/git/blobs/${sha}`,
+    fetchImpl,
+  );
+  return blob.data?.content ? decodeBase64Utf8(blob.data.content) : null;
+}
+
 async function readRemoteFile(
   cfg: PrBackupConfig,
   mapping: RepoBackupMapping,
@@ -212,11 +254,14 @@ async function readRemoteFile(
 ): Promise<string | null> {
   const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
   const apiPath = `/repos/${mapping.owner}/${mapping.repo}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`;
-  const res = await ghRequest<{ content?: string; encoding?: string }>(cfg, "GET", apiPath, fetchImpl);
-  if (res.status === 404 || !res.data || typeof res.data.content !== "string") {
+  const res = await ghRequest<{ content?: string; sha?: string }>(cfg, "GET", apiPath, fetchImpl);
+  if (res.status === 404 || !res.data) {
     return null;
   }
-  return Buffer.from(res.data.content.replace(/\s+/g, ""), "base64").toString("utf8");
+  if (res.data.content) {
+    return decodeBase64Utf8(res.data.content);
+  }
+  return readBlobContent(cfg, mapping, res.data.sha, fetchImpl);
 }
 
 async function createBlob(
@@ -373,6 +418,87 @@ async function openOrUpdatePr(
   };
 }
 
+async function fetchRepoDefaultBranch(
+  cfg: PrBackupConfig,
+  repoFull: string,
+  fetchImpl: typeof fetch,
+): Promise<string> {
+  const repoInfo = await ghRequest<{ default_branch: string }>(cfg, "GET", `/repos/${repoFull}`, fetchImpl);
+  if (!repoInfo.data) {
+    throw new Error(`Repository '${repoFull}' not found or inaccessible`);
+  }
+  return repoInfo.data.default_branch;
+}
+
+async function findOpenBackupPr(
+  cfg: PrBackupConfig,
+  mapping: RepoBackupMapping,
+  branch: string,
+  fetchImpl: typeof fetch,
+): Promise<GitHubPr | undefined> {
+  const head = encodeURIComponent(`${mapping.owner}:${branch}`);
+  const openPrs = await ghRequest<GitHubPr[]>(
+    cfg,
+    "GET",
+    `/repos/${mapping.owner}/${mapping.repo}/pulls?state=open&head=${head}`,
+    fetchImpl,
+  );
+  return openPrs.data?.[0];
+}
+
+function buildUpToDateResult(
+  mapping: RepoBackupMapping,
+  branch: string,
+  lastSeq: number,
+  existingPr: GitHubPr | undefined,
+): PrBackupItemResult {
+  const base: PrBackupItemResult = {
+    graph: mapping.graph,
+    repo: `${mapping.owner}/${mapping.repo}`,
+    branch,
+    status: "up_to_date",
+    last_seq: lastSeq,
+  };
+  if (existingPr) {
+    base.pr_number = existingPr.number;
+    base.pr_url = existingPr.html_url;
+  }
+  return base;
+}
+
+async function performRepoPrSync(
+  cfg: PrBackupConfig,
+  mapping: RepoBackupMapping,
+  branch: string,
+  fetchImpl: typeof fetch,
+): Promise<PrBackupItemResult> {
+  const repoFull = `${mapping.owner}/${mapping.repo}`;
+  const backup = await fetchKgBackup(cfg, mapping.graph, fetchImpl);
+  const baseBranch = await fetchRepoDefaultBranch(cfg, repoFull, fetchImpl);
+  const existingPr = await findOpenBackupPr(cfg, mapping, branch, fetchImpl);
+  const compareRef = existingPr ? branch : baseBranch;
+
+  const remoteEvents = await readRemoteFile(cfg, mapping, `${mapping.kgPath}/events.jsonl`, compareRef, fetchImpl);
+  const remoteSnap = await readRemoteFile(cfg, mapping, `${mapping.kgPath}/snapshot.json`, compareRef, fetchImpl);
+  const state = classifyRemoteEvents(remoteEvents, backup.events_jsonl, parseSnapshotSeq(remoteSnap), backup.last_seq);
+
+  if (state === "up_to_date") {
+    return buildUpToDateResult(mapping, branch, backup.last_seq, existingPr);
+  }
+  if (state === "conflict") {
+    return {
+      graph: mapping.graph,
+      repo: repoFull,
+      branch,
+      status: "skipped_conflict",
+      last_seq: backup.last_seq,
+      message: `Remote ${compareRef} has newer or diverged ${mapping.kgPath}/events.jsonl; skipping PR update`,
+    };
+  }
+  await commitBackupToBranch(cfg, mapping, baseBranch, branch, backup, fetchImpl);
+  return openOrUpdatePr(cfg, mapping, baseBranch, branch, backup, existingPr, fetchImpl);
+}
+
 async function syncSingleRepoPr(
   cfg: PrBackupConfig,
   mapping: RepoBackupMapping,
@@ -381,49 +507,7 @@ async function syncSingleRepoPr(
   const repoFull = `${mapping.owner}/${mapping.repo}`;
   const branch = `${cfg.branchPrefix}${mapping.graph}`;
   try {
-    const backup = await fetchKgBackup(cfg, mapping.graph, fetchImpl);
-    const repoInfo = await ghRequest<{ default_branch: string }>(cfg, "GET", `/repos/${repoFull}`, fetchImpl);
-    if (!repoInfo.data) {
-      throw new Error(`Repository '${repoFull}' not found or inaccessible`);
-    }
-    const baseBranch = repoInfo.data.default_branch;
-
-    const openPrs = await ghRequest<GitHubPr[]>(
-      cfg,
-      "GET",
-      `/repos/${repoFull}/pulls?state=open&head=${encodeURIComponent(`${mapping.owner}:${branch}`)}`,
-      fetchImpl,
-    );
-    const existingPr = openPrs.data?.[0];
-    const compareRef = existingPr ? branch : baseBranch;
-
-    const remoteEvents = await readRemoteFile(cfg, mapping, `${mapping.kgPath}/events.jsonl`, compareRef, fetchImpl);
-    const remoteSnap = await readRemoteFile(cfg, mapping, `${mapping.kgPath}/snapshot.json`, compareRef, fetchImpl);
-    const state = classifyRemoteEvents(remoteEvents, backup.events_jsonl, parseSnapshotSeq(remoteSnap), backup.last_seq);
-
-    if (state === "up_to_date") {
-      return {
-        graph: mapping.graph,
-        repo: repoFull,
-        branch,
-        status: "up_to_date",
-        last_seq: backup.last_seq,
-        ...(existingPr ? { pr_number: existingPr.number, pr_url: existingPr.html_url } : {}),
-      };
-    }
-    if (state === "conflict") {
-      return {
-        graph: mapping.graph,
-        repo: repoFull,
-        branch,
-        status: "skipped_conflict",
-        last_seq: backup.last_seq,
-        message: `Remote ${compareRef} has newer or diverged ${mapping.kgPath}/events.jsonl; skipping PR update`,
-      };
-    }
-
-    await commitBackupToBranch(cfg, mapping, baseBranch, branch, backup, fetchImpl);
-    return await openOrUpdatePr(cfg, mapping, baseBranch, branch, backup, existingPr, fetchImpl);
+    return await performRepoPrSync(cfg, mapping, branch, fetchImpl);
   } catch (err) {
     return {
       graph: mapping.graph,
