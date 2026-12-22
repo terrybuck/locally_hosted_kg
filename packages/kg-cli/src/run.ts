@@ -114,6 +114,75 @@ async function runHealthCommand(
   );
 }
 
+function parseRelevantOpts(io: CliIo, parsed: ParsedInvocation): {
+  query: string;
+  maxNodes: number;
+  recent: string | undefined;
+  jevUrl: string;
+} {
+  const query = parsed.positionals.join(" ").trim();
+  if (!query) {
+    throw new KgCliError("USAGE_ERROR", 'Usage: kg relevant "<query>" [--max-nodes N] [--recent "..."]', {
+      exitCode: 2,
+    });
+  }
+  const rawMax = parsed.flags["max-nodes"];
+  const parsedMax = typeof rawMax === "string" ? Number(rawMax) : Number.NaN;
+  const maxNodes = Number.isInteger(parsedMax) ? parsedMax : 10;
+  const recent = typeof parsed.flags.recent === "string" ? parsed.flags.recent : undefined;
+  const jevUrl = (io.env.KG_JEV_URL?.trim() || "http://127.0.0.1:8788").replace(/\/+$/, "");
+  return { query, maxNodes, recent, jevUrl };
+}
+
+async function tryJevRetrieve(
+  io: CliIo,
+  parsed: ParsedInvocation,
+  opts: { query: string; maxNodes: number; recent: string | undefined; jevUrl: string },
+): Promise<unknown | undefined> {
+  try {
+    const body: Record<string, unknown> = { query: opts.query, max_nodes: opts.maxNodes };
+    if (parsed.global.graph) body.graph = parsed.global.graph;
+    if (opts.recent) body.recent = opts.recent;
+    const res = await io.fetchImpl(`${opts.jevUrl}/retrieve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(parsed.global.timeoutMs),
+    });
+    return res.ok ? await res.json() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function runRelevantCommand(io: CliIo, parsed: ParsedInvocation): Promise<void> {
+  const rel = parseRelevantOpts(io, parsed);
+  const sidecarPayload = await tryJevRetrieve(io, parsed, rel);
+  if (sidecarPayload !== undefined) {
+    emitData(io, parsed, sidecarPayload, "relevant");
+    return;
+  }
+
+  const opts = makeClientOpts(io, parsed);
+  const graphArg = parsed.global.graph ? { graph: parsed.global.graph } : {};
+  const [search, frontier] = await Promise.all([
+    callServerTool(parsed.global.url, "search_nodes", { ...graphArg, query: rel.query, limit: rel.maxNodes }, opts),
+    callServerTool(parsed.global.url, "get_frontier", { ...graphArg, limit: Math.min(rel.maxNodes, 10) }, opts),
+  ]);
+  emitData(
+    io,
+    parsed,
+    {
+      mode: "deterministic_fallback",
+      query: rel.query,
+      jev_url: rel.jevUrl,
+      search,
+      frontier,
+    },
+    "relevant",
+  );
+}
+
 async function runBriefCommand(io: CliIo, parsed: ParsedInvocation): Promise<void> {
   const opts = makeClientOpts(io, parsed);
   const graphArg = parsed.global.graph ? { graph: parsed.global.graph } : {};
@@ -337,6 +406,7 @@ const BUILTIN_COMMANDS: Record<string, BuiltinHandler> = {
   health: runHealthCommand,
   doctor: runHealthCommand,
   brief: runBriefCommand,
+  relevant: runRelevantCommand,
   tools: runToolsCommand,
   schema: runSchemaCommand,
   batch: runBatchCommand,

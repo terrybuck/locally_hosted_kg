@@ -189,7 +189,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     tool: "supersede_action",
     category: "write",
     summary: "Mark an older Action obsolete and record SUPERSEDES from replacement",
-    positionals: ["new_id", "old_id"],
+    positionals: ["new_action_id", "old_action_id"],
     example: 'kg supersede-action act:new act:old -a agent:copilot -r "Replaced scope"',
   },
   {
@@ -208,7 +208,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     tool: "propose_decision_supersede",
     category: "write",
     summary: "Propose that a new Decision supersedes an existing Decision",
-    positionals: ["new_id", "old_id"],
+    positionals: ["new_decision_id", "old_decision_id"],
     example: 'kg propose-supersede dec:v2 dec:v1 -a agent:copilot -r "Updated architecture"',
   },
   {

@@ -143,7 +143,7 @@ describe("MCP tool-helpers and server registration unit tests", () => {
       expect(client.getServerVersion()).toEqual({ name: "repo-graphs-mcp", version: "0.2.0" });
 
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(28);
+      expect(tools.length).toBe(30);
       const byName = new Map(tools.map((t) => [t.name, t]));
       for (const t of tools) {
         expect(t.description?.trim().length).toBeGreaterThan(0);
@@ -211,6 +211,17 @@ describe("MCP tool-helpers and server registration unit tests", () => {
       expect((await call("get_change_log", { scope: "decisions", actor: "bob" })).data.scope).toBe("decisions");
       expect((await call("get_change_log", { scope: "plan", exclude_seed: true })).data.total_matched).toBe(1);
       expect((await call("get_change_log", { scope: "implementation" })).data.scope).toBe("implementation");
+
+      expect((await call("get_node_index")).data.graph).toBe("demo_app");
+      expect(
+        (
+          await call("hydrate_nodes", {
+            node_ids: ["act:1"],
+            include_pinned: false,
+            include_safety_edges: false,
+          })
+        ).data.graph,
+      ).toBe("demo_app");
 
       queries.length = 0;
       expect((await call("cypher_read", { query: "MATCH (n) RETURN n", params: { k: "v" } })).data.row_count).toBe(0);
@@ -350,7 +361,7 @@ describe("MCP tool-helpers and server registration unit tests", () => {
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     try {
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(27);
+      expect(tools.length).toBe(29);
       expect(tools.some((t) => t.name === "approve_decision")).toBe(false);
     } finally {
       await client.close();

@@ -172,13 +172,40 @@ function consumeGlobalValueFlag(
   return inlineValue === undefined ? idx + 1 : idx;
 }
 
+const SUMMARY_VALUE_COMMANDS = new Set([
+  "finding",
+  "record-finding",
+  "record_finding",
+  "set-gate",
+  "gate",
+  "update_artifact_gate",
+  "upsert-artifact",
+  "artifact",
+  "upsert_artifact",
+]);
+
+function isSummaryValueFlag(
+  key: string,
+  inlineValue: string | undefined,
+  command: string | undefined,
+  nextToken: string | undefined,
+): boolean {
+  if (key !== "summary" || inlineValue !== undefined) return false;
+  if (!command || !SUMMARY_VALUE_COMMANDS.has(command)) return false;
+  return isNextValueToken(nextToken);
+}
+
 function consumeFlagToken(
   argv: string[],
   idx: number,
   global: GlobalOpts,
   flags: Record<string, string | boolean | string[]>,
+  command: string | undefined,
 ): number {
   const { key, inlineValue } = splitFlagToken(argv[idx]);
+  if (isSummaryValueFlag(key, inlineValue, command, argv[idx + 1])) {
+    return consumeLocalFlag(argv, idx, key, inlineValue, flags);
+  }
   if (inlineValue === undefined && key in GLOBAL_BOOL_SETTERS) {
     GLOBAL_BOOL_SETTERS[key](global);
     return idx;
@@ -209,7 +236,7 @@ export function parseArgv(
     if (!endOfFlags && token === "--") {
       endOfFlags = true;
     } else if (isFlagToken(token, endOfFlags)) {
-      i = consumeFlagToken(argv, i, global, flags);
+      i = consumeFlagToken(argv, i, global, flags, command);
     } else if (!command) {
       command = token;
     } else {

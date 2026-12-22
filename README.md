@@ -286,6 +286,7 @@ cd /path/to/your-project && kg backup
 
 ```bash
 # Read & query
+kg relevant "<query>" [--max-nodes N] [--recent "..."]
 kg frontier [--phase phase:mvp] [--kind slice] [--limit N] [--summary]
 kg context <action_id>
 kg search [query] [--label Action] [--status open] [--limit N]

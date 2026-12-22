@@ -14,10 +14,12 @@ import {
   getDecisionHistory,
   getFrontier,
   getNodeHistory,
+  getNodeIndex,
   getPendingDecisions,
   getPlanTree,
   getRoadmap,
   getSubgraph,
+  hydrateNodes,
   listGraphs,
   searchNodes,
   type GraphStore,
@@ -177,6 +179,27 @@ export function registerReadTools(
       limit: z.number().int().positive().max(500).default(100),
     },
     wrapTool(async ({ graph, ...opts }) => getChangeLog(store, graph, opts)),
+  );
+
+  server.tool(
+    "get_node_index",
+    "Return a compact, deterministic 1-line index of all nodes (with graph last_seq) for fast-tier retrieval and caching.",
+    { graph: graphParam },
+    wrapTool(async ({ graph }) => getNodeIndex(store, graph)),
+  );
+
+  server.tool(
+    "hydrate_nodes",
+    "Deterministically hydrate canonical node payloads by ID with optional pinned active Constraints / accepted Decisions and 1-hop safety edges (SUPERSEDES, GOVERNED_BY, DEPENDS_ON).",
+    {
+      graph: graphParam,
+      node_ids: z.array(NodeIdSchema).max(100),
+      include_pinned: z.boolean().default(true),
+      include_safety_edges: z.boolean().default(true),
+    },
+    wrapTool(async ({ graph, node_ids, include_pinned, include_safety_edges }) =>
+      hydrateNodes(store, graph, { node_ids, include_pinned, include_safety_edges }),
+    ),
   );
 
   server.tool(
