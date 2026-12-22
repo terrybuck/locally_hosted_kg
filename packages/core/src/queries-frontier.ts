@@ -136,6 +136,15 @@ interface FrontierBuckets {
   obsolete: number;
 }
 
+function applyOptionalRoadmapFields(item: FrontierAction, row: Record<string, unknown>): void {
+  if (typeof row.roadmap_order === "number" && Number.isFinite(row.roadmap_order)) {
+    item.roadmap_order = row.roadmap_order;
+  }
+  if (typeof row.deadline === "string" && row.deadline.length > 0) {
+    item.deadline = row.deadline;
+  }
+}
+
 function toFrontierAction(
   row: Record<string, unknown>,
   phases: string[],
@@ -158,12 +167,7 @@ function toFrontierAction(
     blockers: blockersMap.get(id) ?? [],
     unlocks_count: unlocksMap.get(id) ?? 0,
   };
-  if (typeof row.roadmap_order === "number" && Number.isFinite(row.roadmap_order)) {
-    item.roadmap_order = row.roadmap_order;
-  }
-  if (typeof row.deadline === "string" && row.deadline.length > 0) {
-    item.deadline = row.deadline;
-  }
+  applyOptionalRoadmapFields(item, row);
   return item;
 }
 

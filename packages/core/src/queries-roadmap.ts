@@ -38,28 +38,43 @@ function hasFiniteOrder<T extends { roadmap_order?: number }>(
   return typeof item.roadmap_order === "number" && Number.isFinite(item.roadmap_order);
 }
 
+function findAnchorIndex(
+  others: ReadonlyArray<{ id: string; roadmap_order: number }>,
+  anchorId: string,
+): number {
+  const idx = others.findIndex((item) => item.id === anchorId);
+  if (idx < 0) {
+    throw new GuardrailError("ROADMAP_ANCHOR_NOT_FOUND", `Anchor action ${anchorId} is not placed on the roadmap`);
+  }
+  return idx;
+}
+
+function computeOrderBefore(
+  others: ReadonlyArray<{ id: string; roadmap_order: number }>,
+  beforeId: string,
+): number {
+  const idx = findAnchorIndex(others, beforeId);
+  const prev = idx > 0 ? others[idx - 1].roadmap_order : others[idx].roadmap_order - DEFAULT_ORDER_STEP;
+  return (prev + others[idx].roadmap_order) / 2;
+}
+
+function computeOrderAfter(
+  others: ReadonlyArray<{ id: string; roadmap_order: number }>,
+  afterId: string,
+): number {
+  const idx = findAnchorIndex(others, afterId);
+  const next =
+    idx + 1 < others.length ? others[idx + 1].roadmap_order : others[idx].roadmap_order + DEFAULT_ORDER_STEP;
+  return (others[idx].roadmap_order + next) / 2;
+}
+
 function computeRelativeOrder(
   others: ReadonlyArray<{ id: string; roadmap_order: number }>,
   beforeId?: string,
   afterId?: string,
 ): number {
-  if (beforeId) {
-    const idx = others.findIndex((item) => item.id === beforeId);
-    if (idx < 0) {
-      throw new GuardrailError("ROADMAP_ANCHOR_NOT_FOUND", `Anchor action ${beforeId} is not placed on the roadmap`);
-    }
-    const prev = idx > 0 ? others[idx - 1].roadmap_order : others[idx].roadmap_order - DEFAULT_ORDER_STEP;
-    return (prev + others[idx].roadmap_order) / 2;
-  }
-  if (afterId) {
-    const idx = others.findIndex((item) => item.id === afterId);
-    if (idx < 0) {
-      throw new GuardrailError("ROADMAP_ANCHOR_NOT_FOUND", `Anchor action ${afterId} is not placed on the roadmap`);
-    }
-    const next =
-      idx + 1 < others.length ? others[idx + 1].roadmap_order : others[idx].roadmap_order + DEFAULT_ORDER_STEP;
-    return (others[idx].roadmap_order + next) / 2;
-  }
+  if (beforeId) return computeOrderBefore(others, beforeId);
+  if (afterId) return computeOrderAfter(others, afterId);
   const last = others.length > 0 ? others[others.length - 1].roadmap_order : 0;
   return last + DEFAULT_ORDER_STEP;
 }

@@ -35,6 +35,16 @@ type OpValidator = (
   rawPayload: Record<string, unknown>,
 ) => Promise<Record<string, unknown>>;
 
+function copyNumberPropIfMissing(
+  target: Record<string, unknown>,
+  source: Record<string, unknown>,
+  key: string,
+): void {
+  if (target[key] === undefined && typeof source[key] === "number") {
+    target[key] = source[key];
+  }
+}
+
 function preserveExistingActionFields(
   merged: Record<string, unknown>,
   ep: Record<string, unknown>,
@@ -49,9 +59,7 @@ function preserveExistingActionFields(
   copyStringPropIfMissing(merged, ep, "origin");
   copyNonEmptyStringPropIfMissing(merged, ep, "evidence");
   copyNonEmptyStringPropIfMissing(merged, ep, "deadline");
-  if (merged.roadmap_order === undefined && typeof ep.roadmap_order === "number") {
-    merged.roadmap_order = ep.roadmap_order;
-  }
+  copyNumberPropIfMissing(merged, ep, "roadmap_order");
 }
 
 function mergeExistingActionStatus(

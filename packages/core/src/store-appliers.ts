@@ -138,10 +138,25 @@ async function applyApproveDecision(ctx: StoreQueryContext, graph: string, event
   }
 }
 
+function appendActionRoadmapClauses(
+  d: { roadmap_order?: number; deadline?: string },
+  params: QueryParams,
+): string {
+  const extraSet: string[] = [];
+  if (d.roadmap_order !== undefined) {
+    extraSet.push(", n.roadmap_order = $roadmap_order");
+    params.roadmap_order = d.roadmap_order;
+  }
+  if (d.deadline !== undefined) {
+    extraSet.push(", n.deadline = $deadline");
+    params.deadline = d.deadline;
+  }
+  return extraSet.join("");
+}
+
 async function applyUpsertAction(ctx: StoreQueryContext, graph: string, event: GraphEvent): Promise<void> {
   const d = ActionPayloadSchema.parse(event.payload);
   const { ts, actor } = event;
-  const extraSet: string[] = [];
   const params: QueryParams = {
     id: d.id,
     title: d.title,
@@ -155,14 +170,7 @@ async function applyUpsertAction(ctx: StoreQueryContext, graph: string, event: G
     ts,
     actor,
   };
-  if (d.roadmap_order !== undefined) {
-    extraSet.push(", n.roadmap_order = $roadmap_order");
-    params.roadmap_order = d.roadmap_order;
-  }
-  if (d.deadline !== undefined) {
-    extraSet.push(", n.deadline = $deadline");
-    params.deadline = d.deadline;
-  }
+  const extraClause = appendActionRoadmapClauses(d, params);
   await ctx.queryRows(
     graph,
     `MERGE (n:Action {id: $id})
@@ -172,7 +180,7 @@ async function applyUpsertAction(ctx: StoreQueryContext, graph: string, event: G
          n.status = $status, n.origin = $origin,
          n.evidence = CASE WHEN $evidence <> '' THEN $evidence ELSE coalesce(n.evidence, '') END,
          n.completed_at = CASE WHEN $status = 'done' THEN coalesce(n.completed_at, $ts) ELSE n.completed_at END,
-         n.updated_at = $ts, n.updated_by = $actor${extraSet.join("")}`,
+         n.updated_at = $ts, n.updated_by = $actor${extraClause}`,
     params,
   );
   if (d.phase_id) {
