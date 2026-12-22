@@ -17,6 +17,11 @@ import {
   parseGraphSyncRoute,
   restoreGraphFromRequest,
 } from "./graph-sync.js";
+import {
+  resolveBackupScheduleConfig,
+  startBackupScheduler,
+  type BackupSchedulerStatus,
+} from "./backup-scheduler.js";
 
 const PORT = Number(process.env.PORT ?? "8787");
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -38,6 +43,7 @@ export interface HttpHandlerOptions {
   defaultGraph: string;
   enableDecisionApprovalTool: boolean;
   authConfig: AuthConfig;
+  getBackupStatus?: () => BackupSchedulerStatus;
 }
 
 async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
@@ -84,12 +90,14 @@ async function handleHealth(
     }
     const graphs = dbOk ? await listGraphs(store) : [];
     const cli = loadCliBundle();
+    const backupSchedule = opts.getBackupStatus?.();
     sendJson(res, dbOk ? 200 : 503, {
       status: dbOk ? "ok" : "degraded",
       auth_required: authRequired,
       default_graph: opts.defaultGraph,
       graphs,
       ...(cli ? { cli_version: cli.version, cli_sha256: cli.sha256 } : {}),
+      ...(backupSchedule ? { backup_schedule: backupSchedule } : {}),
     });
   } catch (err) {
     sendJson(res, 500, { status: "error", message: (err as Error).message });
@@ -303,6 +311,7 @@ export function createHttpRequestHandler(
 
 export async function startServer() {
   const authConfig = resolveAuthConfig(process.env);
+  const backupConfig = resolveBackupScheduleConfig(process.env);
   const store = await GraphStore.connect({
     falkorUrl: FALKORDB_URL,
     graphsDir: GRAPHS_DIR,
@@ -311,11 +320,16 @@ export async function startServer() {
   const startupSync = await store.syncAllOnStartup();
   console.log("[kg-mcp] Startup graph sync:", JSON.stringify(startupSync));
 
+  const backupScheduler = startBackupScheduler(store, backupConfig, {
+    onLog: (msg) => console.log(msg),
+  });
+
   const httpServer = http.createServer(
     createHttpRequestHandler(store, {
       defaultGraph: DEFAULT_GRAPH,
       enableDecisionApprovalTool: ENABLE_MCP_DECISION_APPROVAL,
       authConfig,
+      getBackupStatus: () => backupScheduler.getStatus(),
     }),
   );
 
@@ -325,8 +339,9 @@ export async function startServer() {
   await new Promise<void>((resolve) => {
     httpServer.listen(PORT, HOST, () => {
       const authMode = authConfig.token ? "bearer" : "disabled";
+      const backupMode = backupConfig.enabled ? backupConfig.expression : "disabled";
       console.log(
-        `[kg-mcp] Listening on http://${HOST}:${PORT}/mcp (default graph: ${DEFAULT_GRAPH}, auth: ${authMode})`,
+        `[kg-mcp] Listening on http://${HOST}:${PORT}/mcp (default graph: ${DEFAULT_GRAPH}, auth: ${authMode}, backup cron: ${backupMode})`,
       );
       resolve();
     });
@@ -334,6 +349,7 @@ export async function startServer() {
 
   const shutdown = async () => {
     console.log("[kg-mcp] Shutting down...");
+    backupScheduler.stop();
     httpServer.close();
     await store.close();
     process.exit(0);
@@ -341,7 +357,7 @@ export async function startServer() {
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 
-  return { httpServer, store };
+  return { httpServer, store, backupScheduler };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -38,6 +38,8 @@ services:
       GRAPHS_DIR: "/data/graphs"
       DEFAULT_GRAPH: "${DEFAULT_GRAPH:-repo_graphs}"
       KG_API_TOKEN: "${KG_API_TOKEN:-}"
+      KG_BACKUP_CRON: "${KG_BACKUP_CRON:-0 2 * * *}"
+      TZ: "${TZ:-UTC}"
     volumes:
       - "${KG_GRAPHS_DIR:-./graphs}:/data/graphs"
     healthcheck:
