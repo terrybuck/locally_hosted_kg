@@ -1,0 +1,36 @@
+# Optional Docker Compose overlay that runs the scheduled GitHub PR backup sidecar.
+# On each cron tick, kg-backup fetches canonical backups from http://kg-mcp:8787/graphs/<graph>/backup
+# and opens (or updates) a pull request on each configured GitHub repository whenever the local KG
+# has newer events than the remote repo. FalkorDB remains isolated on the 'backend' network.
+#
+# Usage:
+#   1. Copy .env.example to .env and set:
+#        KG_BACKUP_GITHUB_TOKEN=github_pat_...   (Contents: Read & write, Pull requests: Read & write)
+#        KG_BACKUP_REPOS="repo_graphs=owner/repo,my_app=owner/my-app"
+#   2. Start (can be combined with docker-compose.cloudflare.yml):
+#        docker compose -f docker-compose.yml -f docker-compose.backup.yml up -d --build
+#   3. Optional one-shot test run:
+#        docker compose -f docker-compose.yml -f docker-compose.backup.yml run --rm kg-backup node packages/mcp-server/dist/pr-backup-sidecar.js --once
+
+services:
+  kg-backup:
+    build:
+      context: .
+      dockerfile: packages/mcp-server/Dockerfile
+    container_name: repo-graphs-backup
+    restart: unless-stopped
+    networks:
+      - tunnel
+    depends_on:
+      kg-mcp:
+        condition: service_healthy
+    command: ["node", "packages/mcp-server/dist/pr-backup-sidecar.js"]
+    environment:
+      KG_URL: "http://kg-mcp:8787"
+      KG_API_TOKEN: "${KG_API_TOKEN:-}"
+      KG_BACKUP_CRON: "${KG_BACKUP_CRON:-0 2 * * *}"
+      TZ: "${TZ:-UTC}"
+      KG_BACKUP_GITHUB_TOKEN: "${KG_BACKUP_GITHUB_TOKEN:?Set KG_BACKUP_GITHUB_TOKEN in .env before starting the PR backup sidecar}"
+      KG_BACKUP_REPOS: "${KG_BACKUP_REPOS:?Set KG_BACKUP_REPOS (e.g. repo_graphs=owner/repo) in .env}"
+      KG_BACKUP_BRANCH_PREFIX: "${KG_BACKUP_BRANCH_PREFIX:-kg-backup/}"
+      KG_BACKUP_RUN_ON_START: "${KG_BACKUP_RUN_ON_START:-false}"

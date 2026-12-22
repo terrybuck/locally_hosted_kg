@@ -199,6 +199,8 @@ kg prompt
 | **Skip auto-backup** | `KG_NO_AUTO_BACKUP=1` | `--no-backup` | Skip automatic `.kg/events.jsonl` + `snapshot.json` backup after writes (or set `"auto_backup": false` in `.kg/config.json`). |
 | **Skip auto-update** | `KG_NO_AUTO_UPDATE=1` | `--no-update` | Disable the 60s CLI self-update check against `/cli/version`. |
 | **Docker cache / default graph** | `KG_GRAPHS_DIR`, `GRAPHS_DIR`, `DEFAULT_GRAPH` | *(compose / host CLI env)* | Point Docker's `/data/graphs` bind mount outside the repo (`KG_GRAPHS_DIR`); set `GRAPHS_DIR` to the same path when running host `npm run` admin commands. |
+| **Scheduled snapshot cron** | `KG_BACKUP_CRON`, `TZ` | *(compose / server env)* | 5-field cron schedule for in-place `graphs/<graph>/snapshot.json` backups (default `"0 2 * * *"` = daily 2:00 AM; set `KG_BACKUP_CRON=off` to disable). Retains full append-only `events.jsonl` history with no pruning; status is reported under `backup_schedule` in `/health`. |
+| **GitHub PR backup sidecar** | `KG_BACKUP_GITHUB_TOKEN`, `KG_BACKUP_REPOS`, `KG_BACKUP_BRANCH_PREFIX`, `KG_BACKUP_RUN_ON_START` | *(compose overlay)* | Optional `docker-compose.backup.yml` sidecar (auto-enabled by the Windows tray when configured in `.env`). Runs on `KG_BACKUP_CRON` and opens or updates a `kg-backup/<graph>` PR on each mapped `graph=owner/repo[:kg_path]` whenever the local KG is ahead of remote. |
 
 #### Direct MCP Clients (VS Code / GitHub Copilot / Cursor / Claude Code / opencode)
 
