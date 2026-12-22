@@ -28,7 +28,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ["packages/cli/src/**/*.ts", "packages/mcp-server/src/index.ts"],
+    files: [
+      "packages/cli/src/**/*.ts",
+      "packages/mcp-server/src/index.ts",
+      "packages/mcp-server/src/pr-backup-sidecar.ts",
+    ],
     rules: {
       "no-console": "off",
     },

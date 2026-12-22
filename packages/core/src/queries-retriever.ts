@@ -100,6 +100,15 @@ function expandSafetyEdge(
   if (!coreSet.has(edge.dst) && nodeById.has(edge.dst)) expandedSet.add(edge.dst);
 }
 
+function isSafetyEdgeTouchingCore(
+  edge: { src: string; type: string; dst: string },
+  coreSet: Set<string>,
+  includeSafety: boolean,
+): boolean {
+  if (!includeSafety || !SAFETY_EDGE_TYPES.has(edge.type)) return false;
+  return coreSet.has(edge.src) || coreSet.has(edge.dst);
+}
+
 function collectEdgesAndExpanded(
   edges: Array<{ src: string; type: string; dst: string; props: Record<string, unknown> }>,
   coreSet: Set<string>,
@@ -109,8 +118,7 @@ function collectEdgesAndExpanded(
   const expandedSet = new Set<string>();
   const matchedEdges: typeof edges = [];
   for (const edge of edges) {
-    const touchesCore = coreSet.has(edge.src) || coreSet.has(edge.dst);
-    if (includeSafety && SAFETY_EDGE_TYPES.has(edge.type) && touchesCore) {
+    if (isSafetyEdgeTouchingCore(edge, coreSet, includeSafety)) {
       matchedEdges.push(edge);
       expandSafetyEdge(edge, coreSet, nodeById, expandedSet);
     } else if (coreSet.has(edge.src) && coreSet.has(edge.dst)) {

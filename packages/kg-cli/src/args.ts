@@ -184,6 +184,17 @@ const SUMMARY_VALUE_COMMANDS = new Set([
   "upsert_artifact",
 ]);
 
+function isSummaryValueFlag(
+  key: string,
+  inlineValue: string | undefined,
+  command: string | undefined,
+  nextToken: string | undefined,
+): boolean {
+  if (key !== "summary" || inlineValue !== undefined) return false;
+  if (!command || !SUMMARY_VALUE_COMMANDS.has(command)) return false;
+  return isNextValueToken(nextToken);
+}
+
 function consumeFlagToken(
   argv: string[],
   idx: number,
@@ -192,13 +203,7 @@ function consumeFlagToken(
   command: string | undefined,
 ): number {
   const { key, inlineValue } = splitFlagToken(argv[idx]);
-  const summaryTakesValue =
-    key === "summary" &&
-    inlineValue === undefined &&
-    command !== undefined &&
-    SUMMARY_VALUE_COMMANDS.has(command) &&
-    isNextValueToken(argv[idx + 1]);
-  if (summaryTakesValue) {
+  if (isSummaryValueFlag(key, inlineValue, command, argv[idx + 1])) {
     return consumeLocalFlag(argv, idx, key, inlineValue, flags);
   }
   if (inlineValue === undefined && key in GLOBAL_BOOL_SETTERS) {

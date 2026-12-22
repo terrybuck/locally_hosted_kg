@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const root = process.cwd();
@@ -266,7 +267,7 @@ async function checkAllGraphLogs() {
     errors.push("packages/core/dist/schema.js not found — run `npm run build` before `npm run invariants`");
     return;
   }
-  const { GraphEventSchema } = await import(schemaDistPath);
+  const { GraphEventSchema } = await import(pathToFileURL(schemaDistPath).href);
 
   let validatedCount = 0;
 

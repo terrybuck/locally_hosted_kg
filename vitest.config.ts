@@ -39,6 +39,7 @@ export default defineConfig({
       exclude: [
         "**/*.test.ts",
         "packages/mcp-server/src/index.ts",
+        "packages/mcp-server/src/pr-backup-sidecar.ts",
         "packages/core/src/index.ts",
         "packages/kg-cli/src/index.ts",
       ],

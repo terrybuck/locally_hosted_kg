@@ -16,6 +16,7 @@
     "packages/kg-cli/src/**/*.ts",
     "!packages/*/src/**/*.test.ts",
     "!packages/mcp-server/src/index.ts",
+    "!packages/mcp-server/src/pr-backup-sidecar.ts",
     "!packages/core/src/index.ts",
     "!packages/core/src/store-types.ts",
     "!packages/kg-cli/src/index.ts",

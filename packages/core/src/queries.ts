@@ -33,9 +33,18 @@ import {
   type NodeIndexItem,
   type NodeIndexResult,
 } from "./queries-retriever.js";
+import {
+  computeRoadmapOrder,
+  getRoadmap,
+  resolveRoadmapPlacement,
+  type RoadmapDepEdge,
+  type RoadmapPlacementOptions,
+  type RoadmapResult,
+} from "./queries-roadmap.js";
 
 export {
   auditGraph,
+  computeRoadmapOrder,
   exportCanonicalSnapshot,
   getActionContext,
   getChangeLog,
@@ -45,9 +54,11 @@ export {
   getNodeIndex,
   getPendingDecisions,
   getPlanTree,
+  getRoadmap,
   getSubgraph,
   hydrateNodes,
   listGraphs,
+  resolveRoadmapPlacement,
   searchNodes,
   type AuditReport,
   type BlockerInfo,
@@ -60,6 +71,9 @@ export {
   type NodeHistoryEntry,
   type NodeIndexItem,
   type NodeIndexResult,
+  type RoadmapDepEdge,
+  type RoadmapPlacementOptions,
+  type RoadmapResult,
 };
 
 type ViewExporter = (

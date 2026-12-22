@@ -116,8 +116,17 @@ function summarizeBrief(data: Record<string, unknown>): string {
   return parts.join("\n\n");
 }
 
+function summarizeRoadmap(data: Record<string, unknown>): string {
+  const lines = [
+    ...formatSectionList("ROADMAP (PRIORITY ORDER)", data.placed),
+    ...formatSectionList("UNPLACED BACKLOG", data.unplaced),
+  ];
+  return lines.length > 0 ? lines.join("\n") : "Roadmap is empty.";
+}
+
 const SUMMARY_FORMATTERS: Record<string, (data: Record<string, unknown>) => string> = {
   get_frontier: summarizeFrontier,
+  get_roadmap: summarizeRoadmap,
   list_graphs: summarizeGraphs,
   search_nodes: summarizeSearch,
   get_pending_decisions: summarizeDecisions,

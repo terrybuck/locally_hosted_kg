@@ -17,6 +17,7 @@ import {
   getNodeIndex,
   getPendingDecisions,
   getPlanTree,
+  getRoadmap,
   getSubgraph,
   hydrateNodes,
   listGraphs,
@@ -63,6 +64,19 @@ export function registerReadTools(
     },
     wrapTool(async ({ graph, phase, kind, limit }) =>
       getFrontier(store, graph, { phase, kind, limit }),
+    ),
+  );
+
+  server.tool(
+    "get_roadmap",
+    "Return active actions ordered along the priority-first roadmap timeline (placed items sorted by roadmap_order, unplaced backlog, and DEPENDS_ON edges).",
+    {
+      graph: graphParam,
+      phase: NodeIdSchema.optional().describe("Optional phase filter, e.g. 'phase:mvp'"),
+      kind: ActionKindSchema.optional().describe("Optional action kind filter"),
+    },
+    wrapTool(async ({ graph, phase, kind }) =>
+      getRoadmap(store, graph, { phase, kind }),
     ),
   );
 

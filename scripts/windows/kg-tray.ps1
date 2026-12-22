@@ -155,6 +155,7 @@ function Read-DotEnvValue {
 
 $DotEnvPath = Join-Path $RepoRoot ".env"
 $CloudflareComposeFile = Join-Path $RepoRoot "docker-compose.cloudflare.yml"
+$BackupComposeFile = Join-Path $RepoRoot "docker-compose.backup.yml"
 $script:ComposeBaseArgs = "compose"
 $script:TrayApiToken = $null
 $script:LastDotEnvSignature = $null
@@ -172,8 +173,9 @@ function Sync-TrayEnvConfig {
         "missing"
     }
     $cfFileFlag = if (Test-Path $CloudflareComposeFile) { "1" } else { "0" }
+    $backupFileFlag = if (Test-Path $BackupComposeFile) { "1" } else { "0" }
     $hadPreviousConfig = ($null -ne $script:LastDotEnvSignature)
-    $sig = "$dotEnvStamp|$cfFileFlag|$($env:KG_API_TOKEN)|$($env:CLOUDFLARE_TUNNEL_TOKEN)|$($env:KG_TOKEN)"
+    $sig = "$dotEnvStamp|$cfFileFlag|$backupFileFlag|$($env:KG_API_TOKEN)|$($env:CLOUDFLARE_TUNNEL_TOKEN)|$($env:KG_TOKEN)|$($env:KG_BACKUP_GITHUB_TOKEN)|$($env:KG_BACKUP_REPOS)"
     if (-not $Force.IsPresent -and $sig -eq $script:LastDotEnvSignature) {
         return
     }
@@ -181,9 +183,18 @@ function Sync-TrayEnvConfig {
 
     $serverApiToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_API_TOKEN)) { $env:KG_API_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_API_TOKEN" }
     $cloudflareTunnelToken = if (-not [string]::IsNullOrWhiteSpace($env:CLOUDFLARE_TUNNEL_TOKEN)) { $env:CLOUDFLARE_TUNNEL_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "CLOUDFLARE_TUNNEL_TOKEN" }
+    $backupGithubToken = if (-not [string]::IsNullOrWhiteSpace($env:KG_BACKUP_GITHUB_TOKEN)) { $env:KG_BACKUP_GITHUB_TOKEN.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_BACKUP_GITHUB_TOKEN" }
+    $backupRepos = if (-not [string]::IsNullOrWhiteSpace($env:KG_BACKUP_REPOS)) { $env:KG_BACKUP_REPOS.Trim() } else { Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_BACKUP_REPOS" }
 
-    $newComposeBaseArgs = if (($cfFileFlag -eq "1") -and (-not [string]::IsNullOrWhiteSpace($cloudflareTunnelToken)) -and (-not [string]::IsNullOrWhiteSpace($serverApiToken))) {
-        "compose -f docker-compose.yml -f docker-compose.cloudflare.yml"
+    $composeFiles = @("docker-compose.yml")
+    if (($cfFileFlag -eq "1") -and (-not [string]::IsNullOrWhiteSpace($cloudflareTunnelToken)) -and (-not [string]::IsNullOrWhiteSpace($serverApiToken))) {
+        $composeFiles += "docker-compose.cloudflare.yml"
+    }
+    if (($backupFileFlag -eq "1") -and (-not [string]::IsNullOrWhiteSpace($backupGithubToken)) -and (-not [string]::IsNullOrWhiteSpace($backupRepos))) {
+        $composeFiles += "docker-compose.backup.yml"
+    }
+    $newComposeBaseArgs = if ($composeFiles.Count -gt 1) {
+        "compose " + (($composeFiles | ForEach-Object { "-f $_" }) -join " ")
     } else {
         "compose"
     }

@@ -21,6 +21,16 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     example: "kg frontier --phase phase:mvp --summary",
   },
   {
+    name: "roadmap",
+    aliases: ["rm"],
+    tool: "get_roadmap",
+    category: "read",
+    summary: "Priority-first roadmap timeline (placed actions in order, unplaced backlog, dependencies)",
+    positionals: [],
+    flagAliases: { p: "phase", k: "kind" },
+    example: "kg roadmap --summary",
+  },
+  {
     name: "context",
     aliases: ["show", "action"],
     tool: "get_action_context",
@@ -143,6 +153,16 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     positionals: ["id"],
     flagAliases: { t: "title", k: "kind", d: "description", c: "acceptance_criteria", p: "priority" },
     example: 'kg update-action act:cli-1 -p p1 -a agent:copilot -r "Raise priority"',
+  },
+  {
+    name: "place",
+    aliases: ["roadmap-place", "place-roadmap"],
+    tool: "place_on_roadmap",
+    category: "write",
+    summary: "Place or reposition an Action on the priority-first roadmap timeline",
+    positionals: ["id"],
+    flagAliases: { before: "before_id", after: "after_id" },
+    example: 'kg place act:cli-1 --before act:cli-2 -a agent:copilot -r "Prioritize CLI before UI"',
   },
   {
     name: "set-status",

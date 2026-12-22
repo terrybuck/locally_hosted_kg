@@ -26,16 +26,34 @@ function makeIo(fetchImpl: typeof fetch, env: NodeJS.ProcessEnv = {}): {
 }
 
 describe("kg relevant command", () => {
-  it("queries Jev sidecar when running", async () => {
-    const { io, stdout } = makeIo(async (input) => {
-      expect(String(input)).toBe("http://127.0.0.1:8788/retrieve");
-      return new Response(
-        JSON.stringify({ mode: "jev_sidecar", confidence: "high", node_ids: ["act:1"] }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
+  it("rejects empty query with usage error", async () => {
+    const { io, stderr } = makeIo(async () => {
+      throw new Error("should not fetch");
     });
-    const code = await runCli(["relevant", "auth flow", "--max-nodes", "5"], io);
+    const code = await runCli(["relevant"], io);
+    expect(code).toBe(2);
+    expect(stderr()).toContain("Usage: kg relevant");
+  });
+
+  it("queries Jev sidecar when running", async () => {
+    let seenBody: Record<string, unknown> = {};
+    const { io, stdout } = makeIo(
+      async (input, init) => {
+        expect(String(input)).toBe("http://127.0.0.1:9999/retrieve");
+        seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({ mode: "jev_sidecar", confidence: "high", node_ids: ["act:1"] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      },
+      { KG_JEV_URL: "http://127.0.0.1:9999/" },
+    );
+    const code = await runCli(
+      ["relevant", "auth flow", "--graph", "demo", "--max-nodes", "5", "--recent", "edited auth.ts"],
+      io,
+    );
     expect(code).toBe(0);
+    expect(seenBody).toEqual({ graph: "demo", query: "auth flow", max_nodes: 5, recent: "edited auth.ts" });
     const parsed = JSON.parse(stdout()) as { mode: string; node_ids: string[] };
     expect(parsed.mode).toBe("jev_sidecar");
     expect(parsed.node_ids).toEqual(["act:1"]);
