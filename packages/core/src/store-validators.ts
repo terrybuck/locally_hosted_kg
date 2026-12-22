@@ -48,6 +48,10 @@ function preserveExistingActionFields(
   copyStringPropIfMissing(merged, ep, "priority");
   copyStringPropIfMissing(merged, ep, "origin");
   copyNonEmptyStringPropIfMissing(merged, ep, "evidence");
+  copyNonEmptyStringPropIfMissing(merged, ep, "deadline");
+  if (merged.roadmap_order === undefined && typeof ep.roadmap_order === "number") {
+    merged.roadmap_order = ep.roadmap_order;
+  }
 }
 
 function mergeExistingActionStatus(

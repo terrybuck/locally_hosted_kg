@@ -7,6 +7,7 @@ import {
   ApproveDecisionPayloadSchema,
   ArtifactKindSchema,
   ArtifactStatusSchema,
+  DeadlineSchema,
   FindingPayloadSchema,
   GateStatusSchema,
   LinkNodesPayloadSchema,
@@ -20,6 +21,7 @@ import {
   UpdateActionStatusPayloadSchema,
   UpdateArtifactGatePayloadSchema,
   exportCanonicalSnapshot,
+  resolveRoadmapPlacement,
   type GraphStore,
 } from "@repo-graphs/core";
 import { commitAndSummarize, wrapTool } from "./tool-helpers.js";
@@ -49,6 +51,8 @@ function registerActionWriteTools(
       evidence: z.string().trim().max(2000).optional(),
       phase_id: NodeIdSchema.optional(),
       parent_id: NodeIdSchema.optional(),
+      roadmap_order: z.number().finite().optional(),
+      deadline: DeadlineSchema.optional(),
     },
     wrapTool(async (args) =>
       commitAndSummarize(store, "upsert_action", args, (_ev, p) => ({ id: p.id })),
@@ -57,11 +61,38 @@ function registerActionWriteTools(
 
   server.tool(
     "update_action",
-    "Partially update metadata on an existing Action (title, kind, description, acceptance_criteria, priority, origin) without touching status or edges.",
+    "Partially update metadata on an existing Action (title, kind, description, acceptance_criteria, priority, origin, roadmap_order, deadline) without touching status or edges.",
     { ...baseWriteParams, ...UpdateActionPayloadSchema.shape },
     wrapTool(async (args) =>
       commitAndSummarize(store, "update_action", args, (_ev, p) => ({ id: p.id })),
     ),
+  );
+
+  server.tool(
+    "place_on_roadmap",
+    "Place or reposition an Action on the priority-first roadmap timeline (by explicit order, before/after another placed Action, or unplace) with an optional YYYY-MM-DD deadline.",
+    {
+      ...baseWriteParams,
+      id: NodeIdSchema,
+      order: z.number().finite().optional().describe("Explicit numeric roadmap_order"),
+      before_id: NodeIdSchema.optional().describe("Place immediately before this placed Action ID"),
+      after_id: NodeIdSchema.optional().describe("Place immediately after this placed Action ID"),
+      unplace: z.boolean().optional().describe("Remove from the roadmap timeline back to unplaced backlog"),
+      deadline: DeadlineSchema.nullable().optional().describe("Optional YYYY-MM-DD deadline (null to clear)"),
+    },
+    wrapTool(async ({ graph, actor, rationale, id, order, before_id, after_id, unplace, deadline }) => {
+      const roadmapOrder = await resolveRoadmapPlacement(store, graph, {
+        action_id: id,
+        order,
+        before_id,
+        after_id,
+        unplace,
+      });
+      const payload: Record<string, unknown> = { id, roadmap_order: roadmapOrder };
+      if (deadline !== undefined) payload.deadline = deadline;
+      const ev = await store.commitOp(graph, actor, rationale, "update_action", payload);
+      return { seq: ev.seq, ts: ev.ts, op: ev.op, id, roadmap_order: roadmapOrder, ...(deadline !== undefined ? { deadline } : {}) };
+    }),
   );
 
   server.tool(

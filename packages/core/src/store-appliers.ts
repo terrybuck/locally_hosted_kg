@@ -141,6 +141,28 @@ async function applyApproveDecision(ctx: StoreQueryContext, graph: string, event
 async function applyUpsertAction(ctx: StoreQueryContext, graph: string, event: GraphEvent): Promise<void> {
   const d = ActionPayloadSchema.parse(event.payload);
   const { ts, actor } = event;
+  const extraSet: string[] = [];
+  const params: QueryParams = {
+    id: d.id,
+    title: d.title,
+    kind: d.kind,
+    description: d.description,
+    acceptance_criteria: d.acceptance_criteria,
+    priority: d.priority,
+    status: d.status,
+    origin: d.origin,
+    evidence: d.evidence ?? "",
+    ts,
+    actor,
+  };
+  if (d.roadmap_order !== undefined) {
+    extraSet.push(", n.roadmap_order = $roadmap_order");
+    params.roadmap_order = d.roadmap_order;
+  }
+  if (d.deadline !== undefined) {
+    extraSet.push(", n.deadline = $deadline");
+    params.deadline = d.deadline;
+  }
   await ctx.queryRows(
     graph,
     `MERGE (n:Action {id: $id})
@@ -150,20 +172,8 @@ async function applyUpsertAction(ctx: StoreQueryContext, graph: string, event: G
          n.status = $status, n.origin = $origin,
          n.evidence = CASE WHEN $evidence <> '' THEN $evidence ELSE coalesce(n.evidence, '') END,
          n.completed_at = CASE WHEN $status = 'done' THEN coalesce(n.completed_at, $ts) ELSE n.completed_at END,
-         n.updated_at = $ts, n.updated_by = $actor`,
-    {
-      id: d.id,
-      title: d.title,
-      kind: d.kind,
-      description: d.description,
-      acceptance_criteria: d.acceptance_criteria,
-      priority: d.priority,
-      status: d.status,
-      origin: d.origin,
-      evidence: d.evidence ?? "",
-      ts,
-      actor,
-    },
+         n.updated_at = $ts, n.updated_by = $actor${extraSet.join("")}`,
+    params,
   );
   if (d.phase_id) {
     await ctx.queryRows(
@@ -193,6 +203,7 @@ async function applyUpsertAction(ctx: StoreQueryContext, graph: string, event: G
 async function applyUpdateAction(ctx: StoreQueryContext, graph: string, event: GraphEvent): Promise<void> {
   const d = UpdateActionPayloadSchema.parse(event.payload);
   const setClauses: string[] = ["n.updated_at = $ts", "n.updated_by = $actor"];
+  const removeClauses: string[] = [];
   const params: QueryParams = { id: d.id, ts: event.ts, actor: event.actor };
   const fields: Record<string, unknown> = {
     title: d.title,
@@ -201,14 +212,19 @@ async function applyUpdateAction(ctx: StoreQueryContext, graph: string, event: G
     acceptance_criteria: d.acceptance_criteria,
     priority: d.priority,
     origin: d.origin,
+    roadmap_order: d.roadmap_order,
+    deadline: d.deadline,
   };
   for (const [key, value] of Object.entries(fields)) {
-    if (value !== undefined) {
+    if (value === null) {
+      removeClauses.push(`n.${key}`);
+    } else if (value !== undefined) {
       setClauses.push(`n.${key} = $${key}`);
       params[key] = value as QueryParams[string];
     }
   }
-  await ctx.queryRows(graph, `MATCH (n:Action {id: $id}) SET ${setClauses.join(", ")}`, params);
+  const removePart = removeClauses.length > 0 ? ` REMOVE ${removeClauses.join(", ")}` : "";
+  await ctx.queryRows(graph, `MATCH (n:Action {id: $id}) SET ${setClauses.join(", ")}${removePart}`, params);
 }
 
 async function applyUpdateActionStatus(ctx: StoreQueryContext, graph: string, event: GraphEvent): Promise<void> {

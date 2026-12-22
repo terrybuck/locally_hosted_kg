@@ -97,6 +97,10 @@ export const DecisionPayloadSchema = z.object({
 });
 export type DecisionPayload = z.infer<typeof DecisionPayloadSchema>;
 
+export const DeadlineSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Deadline must be YYYY-MM-DD");
+
 export const ActionPayloadSchema = z.object({
   id: NodeIdSchema,
   title: z.string().trim().min(1).max(300),
@@ -108,7 +112,9 @@ export const ActionPayloadSchema = z.object({
   origin: z.string().trim().min(1).max(120).default("agent"),
   evidence: z.string().trim().max(2000).optional(),
   phase_id: NodeIdSchema.optional(),
-  parent_id: NodeIdSchema.optional()
+  parent_id: NodeIdSchema.optional(),
+  roadmap_order: z.number().finite().optional(),
+  deadline: DeadlineSchema.optional()
 });
 export type ActionPayload = z.infer<typeof ActionPayloadSchema>;
 
@@ -119,7 +125,9 @@ export const UpdateActionPayloadSchema = z.object({
   description: z.string().max(12000).optional(),
   acceptance_criteria: z.array(z.string().trim().min(1)).optional(),
   priority: PrioritySchema.optional(),
-  origin: z.string().trim().min(1).max(120).optional()
+  origin: z.string().trim().min(1).max(120).optional(),
+  roadmap_order: z.number().finite().nullable().optional(),
+  deadline: DeadlineSchema.nullable().optional()
 });
 export type UpdateActionPayload = z.infer<typeof UpdateActionPayloadSchema>;
 
