@@ -3,31 +3,36 @@ import type http from "node:http";
 
 export interface AuthConfig {
   token?: string;
+  adminToken?: string;
 }
 
 export interface AuthFailure {
-  status: 401;
+  status: 401 | 403;
   headers: Record<string, string>;
-  payload: { error: "UNAUTHORIZED"; message: string };
+  payload: { error: "UNAUTHORIZED" | "ADMIN_DISABLED"; message: string };
 }
 
 export type AuthResult = { ok: true } | ({ ok: false } & AuthFailure);
 
-function normalizeConfiguredToken(raw: string | undefined): string | undefined {
+function normalizeConfiguredToken(raw: string | undefined, envName: string): string | undefined {
   if (raw === undefined || raw === "") return undefined;
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error("KG_API_TOKEN must not be whitespace-only");
+    throw new Error(`${envName} must not be whitespace-only`);
   }
   return trimmed;
 }
 
 export function resolveAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
-  const token = normalizeConfiguredToken(env.KG_API_TOKEN);
+  const token = normalizeConfiguredToken(env.KG_API_TOKEN, "KG_API_TOKEN");
+  const adminToken = normalizeConfiguredToken(env.KG_ADMIN_TOKEN, "KG_ADMIN_TOKEN");
   if (env.KG_REQUIRE_AUTH === "true" && !token) {
     throw new Error("KG_REQUIRE_AUTH=true requires a non-empty KG_API_TOKEN");
   }
-  return token ? { token } : {};
+  const config: AuthConfig = {};
+  if (token) config.token = token;
+  if (adminToken) config.adminToken = adminToken;
+  return config;
 }
 
 export function parseRequestPathname(rawUrl: string | undefined): string | undefined {
@@ -80,6 +85,36 @@ export function checkHttpAuth(
     payload: {
       error: "UNAUTHORIZED",
       message: "Missing or invalid Bearer token. Set KG_TOKEN or pass Authorization: Bearer <token>.",
+    },
+  };
+}
+
+export function checkAdminAuth(
+  headers: http.IncomingHttpHeaders,
+  config: AuthConfig,
+): AuthResult {
+  if (!config.adminToken) {
+    return {
+      ok: false,
+      status: 403,
+      headers: {},
+      payload: {
+        error: "ADMIN_DISABLED",
+        message: "HTTP decision approval is disabled. Configure KG_ADMIN_TOKEN on the server.",
+      },
+    };
+  }
+  const provided = extractBearerToken(headers.authorization);
+  if (provided && timingSafeTokenEqual(provided, config.adminToken)) {
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    status: 401,
+    headers: { "WWW-Authenticate": 'Bearer realm="repo-graphs-admin"' },
+    payload: {
+      error: "UNAUTHORIZED",
+      message: "Missing or invalid admin Bearer token.",
     },
   };
 }
