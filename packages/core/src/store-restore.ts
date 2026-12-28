@@ -89,10 +89,21 @@ export function classifyEventLogRelation(
   return incoming.length > existing.length ? "fast_forward" : "server_ahead";
 }
 
+function isHumanGatedApprovalEvent(ev: GraphEvent): boolean {
+  if (ev.op === "approve_decision") return true;
+  if (ev.op === "seed_decision") {
+    return ev.payload.status !== "proposed";
+  }
+  if (ev.op === "link_nodes") {
+    return ev.payload.approval_state === "accepted" || ev.payload.relation === "SUPERSEDES";
+  }
+  return false;
+}
+
 export function hasNewApprovalEvent(existing: GraphEvent[], incoming: GraphEvent[]): boolean {
   for (let i = 0; i < incoming.length; i++) {
     const ev = incoming[i];
-    if (ev.op !== "approve_decision") continue;
+    if (!isHumanGatedApprovalEvent(ev)) continue;
     const prev = existing[i];
     if (!prev || JSON.stringify(prev) !== JSON.stringify(ev)) {
       return true;
@@ -129,7 +140,7 @@ function assertHttpRestorePolicy(
   if (!opts.allowNewApprovals && hasNewApprovalEvent(existing, incoming)) {
     throw new GuardrailError(
       "APPROVAL_RESTORE_FORBIDDEN",
-      `Restoring new approve_decision events for '${graph}' is blocked over HTTP to preserve human-gated ADR approval. Run the human-only host CLI (npm run restore -- ${graph} <events.jsonl>).`,
+      `Restoring new human-gated ADR approval events (approve_decision, non-proposed seed_decision, or accepted link_nodes) for '${graph}' is blocked over HTTP to preserve human-gated ADR approval. Run the human-only host CLI (npm run restore -- ${graph} <events.jsonl>).`,
     );
   }
 }
