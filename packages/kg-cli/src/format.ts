@@ -53,11 +53,18 @@ function summarizeFrontier(data: Record<string, unknown>): string {
   return lines.length > 0 ? lines.join("\n") : "Frontier is empty.";
 }
 
+function formatGraphKind(entry: Record<string, unknown>): string {
+  return entry.kind ? `  kind=${String(entry.kind)}` : "";
+}
+
+function formatGraphEventCount(entry: Record<string, unknown>): string {
+  return String(entry.event_count ?? entry.log_events ?? "?");
+}
+
 function formatGraphLine(entry: unknown): string {
   if (!isRecord(entry)) return String(entry);
   const name = String(entry.graph ?? entry.name);
-  const kind = entry.kind ? `  kind=${String(entry.kind)}` : "";
-  return `${name}${kind}  events=${String(entry.event_count ?? entry.log_events ?? "?")}  synced=${String(entry.in_sync ?? "?")}`;
+  return `${name}${formatGraphKind(entry)}  events=${formatGraphEventCount(entry)}  synced=${String(entry.in_sync ?? "?")}`;
 }
 
 function summarizeGraphs(data: Record<string, unknown>): string {

@@ -310,6 +310,7 @@ describe("MCP tool-helpers and server registration unit tests", () => {
       expect((await call("approve_decision", { ...base, id: "dec:1", decision: "accepted" })).data.decision).toBe(
         "accepted",
       );
+      expect((await call("set_graph_meta", { ...base, kind: "informational" })).data.kind).toBe("informational");
 
       expect(committed.map((c) => c.op)).toEqual([
         "upsert_action",
@@ -325,6 +326,7 @@ describe("MCP tool-helpers and server registration unit tests", () => {
         "upsert_artifact",
         "update_artifact_gate",
         "approve_decision",
+        "set_graph_meta",
       ]);
 
       expect(
