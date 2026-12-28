@@ -408,4 +408,39 @@ describe("GraphStore pure unit tests", () => {
     };
     expect(await store.getDbGraphKind("kb_graph")).toBe("project");
   });
+
+  it("emits mutation events on commitOp, restoreGraphFromLog, and clearGraph while isolating listener errors", async () => {
+    const store = await GraphStore.connect({ falkorUrl: "redis://127.0.0.1:6379", graphsDir: tmpDir });
+    const received: Array<{ type: string; graph: string; seq: number; op?: string; id?: string }> = [];
+    const unsubscribe = store.onMutation((ev) => {
+      received.push({ type: ev.type, graph: ev.graph, seq: ev.seq, op: ev.op, id: ev.id });
+    });
+    store.onMutation(() => {
+      throw new Error("listener boom");
+    });
+
+    mockState.queryHandler = (_kind, cypher) => {
+      if (cypher.includes("RETURN m.last_seq")) return { data: [{ last_seq: 0 }] };
+      return { data: [] };
+    };
+    await store.commitOp("live_g", "agent:1", "add phase", "upsert_phase", {
+      id: "phase:1",
+      name: "P1",
+      order: 1,
+    });
+    expect(received).toEqual([
+      { type: "op", graph: "live_g", seq: 1, op: "upsert_phase", id: "phase:1" },
+    ]);
+
+    const rawLog = store.eventLog.readRawEvents("live_g");
+    await store.clearGraph("live_g");
+    expect(received.at(-1)).toEqual({ type: "cleared", graph: "live_g", seq: 0, op: undefined, id: undefined });
+
+    await store.restoreGraphFromLog("live_g", rawLog);
+    expect(received.at(-1)).toEqual({ type: "restored", graph: "live_g", seq: 1, op: undefined, id: undefined });
+
+    unsubscribe();
+    await store.clearGraph("live_g");
+    expect(received).toHaveLength(3);
+  });
 });

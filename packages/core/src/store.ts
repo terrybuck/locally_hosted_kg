@@ -32,6 +32,18 @@ export interface StoreConfig {
   graphsDir: string;
 }
 
+export interface GraphMutationEvent {
+  type: "op" | "restored" | "cleared";
+  graph: string;
+  seq: number;
+  ts: string;
+  op?: GraphEventOp;
+  actor?: string;
+  id?: string;
+}
+
+export type GraphMutationListener = (event: GraphMutationEvent) => void;
+
 export function parseFalkorUrl(urlStr: string): { host: string; port: number; password?: string } {
   const normalized = urlStr.replace(/^falkor(s?):\/\//, "redis$1://");
   const u = new URL(normalized);
@@ -46,6 +58,7 @@ export class GraphStore {
   readonly db: FalkorDB;
   readonly eventLog: EventLogStore;
   private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly listeners = new Set<GraphMutationListener>();
 
   private constructor(db: FalkorDB, eventLog: EventLogStore) {
     this.db = db;
@@ -61,7 +74,25 @@ export class GraphStore {
     return new GraphStore(db, new EventLogStore(config.graphsDir));
   }
 
+  onMutation(listener: GraphMutationListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emitMutation(event: GraphMutationEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        // Subscriber errors must never fail graph mutations.
+      }
+    }
+  }
+
   async close(): Promise<void> {
+    this.listeners.clear();
     await this.db.close();
   }
 
@@ -240,6 +271,7 @@ export class GraphStore {
         const dbSeq = await this.getDbLastSeq(graph);
         if (existing.length > 0 && dbSeq !== existing.length) {
           const applied = await this.replayUnlocked(graph);
+          this.emitMutation({ type: "restored", graph, seq: incoming.length, ts: new Date().toISOString() });
           return {
             status: "restored",
             graph,
@@ -264,6 +296,7 @@ export class GraphStore {
       this.eventLog.replaceEvents(graph, normalizedJsonl);
       try {
         const applied = await this.replayUnlocked(graph);
+        this.emitMutation({ type: "restored", graph, seq: incoming.length, ts: new Date().toISOString() });
         return {
           status: "restored",
           graph,
@@ -288,6 +321,7 @@ export class GraphStore {
         await this.selectGraph(graph).delete();
       }
       this.eventLog.clearGraphFiles(graph);
+      this.emitMutation({ type: "cleared", graph, seq: 0, ts: new Date().toISOString() });
       return { status: "cleared", graph, previous_seq: previousSeq };
     });
   }
@@ -429,6 +463,16 @@ export class GraphStore {
       await this.queryRows(graph, "RETURN 1 AS ok", undefined, true);
       this.eventLog.appendEvent(event);
       await this.applyWithReplayRecovery(graph, event);
+      const nodeId = typeof event.payload.id === "string" ? event.payload.id : undefined;
+      this.emitMutation({
+        type: "op",
+        graph,
+        seq: event.seq,
+        ts: event.ts,
+        op: event.op,
+        actor: event.actor,
+        ...(nodeId ? { id: nodeId } : {}),
+      });
       return event;
     });
   }
