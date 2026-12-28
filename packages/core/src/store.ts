@@ -4,12 +4,15 @@ import { EventLogStore } from "./events.js";
 import { ACYCLIC_EDGES, GuardrailError, assertNotSelfLoop } from "./guardrails.js";
 import {
   ActorSchema,
+  DEFAULT_GRAPH_KIND,
+  GraphKindSchema,
   GraphNameSchema,
   NodeLabelSchema,
   RationaleSchema,
   type EdgeType,
   type GraphEvent,
   type GraphEventOp,
+  type GraphKind,
   type NodeLabel,
 } from "./schema.js";
 import { applyEventPayload } from "./store-appliers.js";
@@ -126,6 +129,21 @@ export class GraphStore {
       return typeof val === "number" ? val : 0;
     } catch {
       return 0;
+    }
+  }
+
+  async getDbGraphKind(graph: string): Promise<GraphKind> {
+    try {
+      const rows = await this.queryRows(
+        graph,
+        "MATCH (m:_Meta {id: '_meta'}) RETURN m.kind AS kind",
+        undefined,
+        true,
+      );
+      const parsed = GraphKindSchema.safeParse(rows[0]?.kind);
+      return parsed.success ? parsed.data : DEFAULT_GRAPH_KIND;
+    } catch {
+      return DEFAULT_GRAPH_KIND;
     }
   }
 

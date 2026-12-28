@@ -1,7 +1,13 @@
 import { canonicalizeSnapshot, type CanonicalSnapshot } from "./events.js";
-import { GraphNameSchema } from "./schema.js";
+import { DEFAULT_GRAPH_KIND, GraphNameSchema, type GraphKind } from "./schema.js";
 import type { GraphStore } from "./store.js";
 import { extractPrimaryLabel, graphExists } from "./queries-helpers.js";
+
+async function readGraphKind(store: GraphStore, graph: string): Promise<GraphKind> {
+  return typeof store.getDbGraphKind === "function"
+    ? store.getDbGraphKind(graph)
+    : DEFAULT_GRAPH_KIND;
+}
 
 export interface AuditReport {
   graph: string;
@@ -34,7 +40,7 @@ export interface AuditReport {
 
 export async function listGraphs(
   store: GraphStore,
-): Promise<Array<{ graph: string; log_events: number; db_last_seq: number; in_sync: boolean }>> {
+): Promise<Array<{ graph: string; kind: GraphKind; log_events: number; db_last_seq: number; in_sync: boolean }>> {
   const logDirs = store.eventLog.listGraphDirs();
   const dbGraphs = await store.db.list();
   const all = Array.from(new Set([...logDirs, ...dbGraphs])).sort();
@@ -43,8 +49,10 @@ export async function listGraphs(
     if (!GraphNameSchema.safeParse(graph).success) continue;
     const logEvents = store.eventLog.getLastSeq(graph);
     const dbSeq = await store.getDbLastSeq(graph);
+    const kind = await readGraphKind(store, graph);
     out.push({
       graph,
+      kind,
       log_events: logEvents,
       db_last_seq: dbSeq,
       in_sync: logEvents === dbSeq,
@@ -454,9 +462,11 @@ export async function exportCanonicalSnapshot(
 ): Promise<CanonicalSnapshot> {
   GraphNameSchema.parse(graph);
   const lastSeq = await store.getDbLastSeq(graph);
+  const kind = await readGraphKind(store, graph);
   if (!(await graphExists(store, graph))) {
     return canonicalizeSnapshot({
       graph,
+      kind,
       last_seq: 0,
       generated_at: new Date().toISOString(),
       counts: { nodes: 0, edges: 0 },
@@ -483,6 +493,7 @@ export async function exportCanonicalSnapshot(
 
   return canonicalizeSnapshot({
     graph,
+    kind,
     last_seq: lastSeq,
     generated_at: new Date().toISOString(),
     counts: { nodes: nodeRows.length, edges: edgeRows.length },

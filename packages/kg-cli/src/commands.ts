@@ -250,6 +250,15 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     example: 'kg set-gate art:kg-cli pass --summary "All gates green" -a agent:copilot -r "CI passed"',
   },
   {
+    name: "set-kind",
+    aliases: ["graph-kind", "set-graph-meta"],
+    tool: "set_graph_meta",
+    category: "write",
+    summary: "Set graph classification kind (project|informational|system)",
+    positionals: ["kind"],
+    example: 'kg --graph resume set-kind informational -a agent:antigravity -r "Classify as informational KG"',
+  },
+  {
     name: "snapshot",
     aliases: ["write-snapshot"],
     tool: "write_snapshot",

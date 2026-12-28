@@ -382,4 +382,30 @@ describe("GraphStore pure unit tests", () => {
       store.commitOp("g1", "agent:1", "double fail", "upsert_phase", { id: "p:2", name: "P2", order: 2 }),
     ).rejects.toThrow("apply_boom");
   });
+
+  it("commits set_graph_meta and reads graph kind with project fallback", async () => {
+    const store = await GraphStore.connect({ falkorUrl: "redis://127.0.0.1:6379", graphsDir: tmpDir });
+    mockState.queryHandler = (_kind, cypher) => {
+      if (cypher.includes("RETURN m.last_seq")) return { data: [{ last_seq: 0 }] };
+      if (cypher.includes("RETURN m.kind")) return { data: [{ kind: "informational" }] };
+      return { data: [] };
+    };
+    const ev = await store.commitOp("kb_graph", "agent:1", "classify kb", "set_graph_meta", {
+      kind: "informational",
+    });
+    expect(ev.op).toBe("set_graph_meta");
+    expect(ev.payload).toEqual({ kind: "informational" });
+    expect(await store.getDbGraphKind("kb_graph")).toBe("informational");
+
+    mockState.queryHandler = (_kind, cypher) => {
+      if (cypher.includes("RETURN m.kind")) return { data: [{ kind: "invalid" }] };
+      return { data: [] };
+    };
+    expect(await store.getDbGraphKind("kb_graph")).toBe("project");
+
+    mockState.queryHandler = () => {
+      throw new Error("db error");
+    };
+    expect(await store.getDbGraphKind("kb_graph")).toBe("project");
+  });
 });

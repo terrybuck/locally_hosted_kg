@@ -11,6 +11,7 @@ import {
   ProposeDecisionSupersedePayloadSchema,
   ReparentActionPayloadSchema,
   ResolveFindingPayloadSchema,
+  SetGraphMetaPayloadSchema,
   SupersedeActionPayloadSchema,
   UpdateActionPayloadSchema,
   UpdateActionStatusPayloadSchema,
@@ -454,6 +455,19 @@ async function applyProposeDecisionSupersede(
   );
 }
 
+async function applySetGraphMeta(
+  ctx: StoreQueryContext,
+  graph: string,
+  event: GraphEvent,
+): Promise<void> {
+  const d = SetGraphMetaPayloadSchema.parse(event.payload);
+  await ctx.queryRows(
+    graph,
+    `MERGE (m:_Meta {id: '_meta'}) SET m.kind = $kind, m.updated_at = $ts`,
+    { kind: d.kind, ts: event.ts },
+  );
+}
+
 const APPLIERS: Record<GraphEventOp, OpApplier> = {
   upsert_phase: applyUpsertPhase,
   upsert_constraint: applyUpsertConstraint,
@@ -471,6 +485,7 @@ const APPLIERS: Record<GraphEventOp, OpApplier> = {
   link_nodes: applyLinkNodes,
   supersede_action: applySupersedeAction,
   propose_decision_supersede: applyProposeDecisionSupersede,
+  set_graph_meta: applySetGraphMeta,
 };
 
 export async function applyEventPayload(

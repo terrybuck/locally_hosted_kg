@@ -57,11 +57,19 @@ describe("kg-cli output formatting, projection, and prompts", () => {
     expect(formatOutput({}, "summary", "get_roadmap")).toBe("Roadmap is empty.");
 
     const graphsText = formatOutput(
-      { graphs: [{ graph: "demo_app", event_count: 10, in_sync: true }, { name: "g2" }, "plain"] },
+      {
+        graphs: [
+          { graph: "demo_app", event_count: 10, in_sync: true },
+          { graph: "resume", kind: "informational", log_events: 4, in_sync: true },
+          { name: "g2" },
+          "plain",
+        ],
+      },
       "summary",
       "list_graphs",
     );
     expect(graphsText).toContain("demo_app  events=10  synced=true");
+    expect(graphsText).toContain("resume  kind=informational  events=4  synced=true");
     expect(graphsText).toContain("g2  events=?  synced=?");
     expect(graphsText).toContain("plain");
     expect(formatOutput({ graphs: [] }, "summary", "list_graphs")).toBe("No graphs found.");
