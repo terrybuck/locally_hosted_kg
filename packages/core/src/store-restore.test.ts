@@ -169,20 +169,36 @@ describe("store-restore & EventLogStore raw backup helpers", () => {
     };
     const linkAccepted: GraphEvent = {
       ...makeEvent(2, "demo", "Link", "link_nodes"),
-      payload: { src: "dec:2", dst: "dec:1", relation: "SUPERSEDES", approval_state: "accepted" },
+      payload: { src: "dec:2", dst: "dec:1", relation: "GOVERNED_BY", approval_state: "accepted" },
     };
-    const linkProposed: GraphEvent = {
-      ...linkAccepted,
+    const linkSupersedesOmitted: GraphEvent = {
+      ...makeEvent(2, "demo", "Link", "link_nodes"),
+      payload: { src: "dec:2", dst: "dec:1", relation: "SUPERSEDES" },
+    };
+    const linkSupersedesProposed: GraphEvent = {
+      ...linkSupersedesOmitted,
       payload: { src: "dec:2", dst: "dec:1", relation: "SUPERSEDES", approval_state: "proposed" },
+    };
+    const linkNormal: GraphEvent = {
+      ...makeEvent(2, "demo", "Link", "link_nodes"),
+      payload: { src: "act:2", dst: "act:1", relation: "DEPENDS_ON" },
     };
 
     expect(hasNewApprovalEvent([e1], [e1, seedImplicitAccepted])).toBe(true);
     expect(hasNewApprovalEvent([e1], [e1, seedExplicitAccepted])).toBe(true);
     expect(hasNewApprovalEvent([e1], [e1, seedProposed])).toBe(false);
     expect(hasNewApprovalEvent([e1], [e1, linkAccepted])).toBe(true);
-    expect(hasNewApprovalEvent([e1], [e1, linkProposed])).toBe(false);
+    expect(hasNewApprovalEvent([e1], [e1, linkSupersedesOmitted])).toBe(true);
+    expect(hasNewApprovalEvent([e1], [e1, linkSupersedesProposed])).toBe(true);
+    expect(hasNewApprovalEvent([e1], [e1, linkNormal])).toBe(false);
 
-    for (const bypassEv of [seedImplicitAccepted, seedExplicitAccepted, linkAccepted]) {
+    for (const bypassEv of [
+      seedImplicitAccepted,
+      seedExplicitAccepted,
+      linkAccepted,
+      linkSupersedesOmitted,
+      linkSupersedesProposed,
+    ]) {
       try {
         assertRestoreAllowed("demo", "fast_forward", [e1], [e1, bypassEv], {
           allowForce: false,
@@ -206,7 +222,7 @@ describe("store-restore & EventLogStore raw backup helpers", () => {
       }),
     ).not.toThrow();
     expect(() =>
-      assertRestoreAllowed("demo", "fast_forward", [e1], [e1, linkProposed], {
+      assertRestoreAllowed("demo", "fast_forward", [e1], [e1, linkNormal], {
         allowForce: false,
         allowNewApprovals: false,
       }),

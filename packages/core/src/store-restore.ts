@@ -95,7 +95,7 @@ function isHumanGatedApprovalEvent(ev: GraphEvent): boolean {
     return ev.payload.status !== "proposed";
   }
   if (ev.op === "link_nodes") {
-    return ev.payload.approval_state === "accepted";
+    return ev.payload.approval_state === "accepted" || ev.payload.relation === "SUPERSEDES";
   }
   return false;
 }
