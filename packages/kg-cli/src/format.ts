@@ -56,7 +56,8 @@ function summarizeFrontier(data: Record<string, unknown>): string {
 function formatGraphLine(entry: unknown): string {
   if (!isRecord(entry)) return String(entry);
   const name = String(entry.graph ?? entry.name);
-  return `${name}  events=${String(entry.event_count ?? "?")}  synced=${String(entry.in_sync ?? "?")}`;
+  const kind = entry.kind ? `  kind=${String(entry.kind)}` : "";
+  return `${name}${kind}  events=${String(entry.event_count ?? entry.log_events ?? "?")}  synced=${String(entry.in_sync ?? "?")}`;
 }
 
 function summarizeGraphs(data: Record<string, unknown>): string {

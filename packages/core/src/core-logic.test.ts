@@ -641,8 +641,8 @@ describe("queries pure unit tests", () => {
     });
 
     expect(await listGraphs(richStore)).toEqual([
-      { graph: "g1", log_events: 1, db_last_seq: 2, in_sync: false },
-      { graph: "g2", log_events: 1, db_last_seq: 1, in_sync: true },
+      { graph: "g1", kind: "project", log_events: 1, db_last_seq: 2, in_sync: false },
+      { graph: "g2", kind: "project", log_events: 1, db_last_seq: 1, in_sync: true },
     ]);
 
     await expect(getActionContext(richStore, "g1", "phase:1")).rejects.toThrow(/not found/);

@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { GraphEventSchema, GraphNameSchema, type GraphEvent } from "./schema.js";
+import { GraphEventSchema, GraphNameSchema, type GraphEvent, type GraphKind } from "./schema.js";
 
 export interface CanonicalSnapshot {
   graph: string;
+  kind?: GraphKind;
   last_seq: number;
   generated_at: string;
   counts: {
@@ -340,6 +341,7 @@ export function canonicalizeSnapshot(snapshot: CanonicalSnapshot): CanonicalSnap
 
   return {
     graph: snapshot.graph,
+    ...(snapshot.kind ? { kind: snapshot.kind } : {}),
     last_seq: snapshot.last_seq,
     generated_at: snapshot.generated_at,
     counts: {

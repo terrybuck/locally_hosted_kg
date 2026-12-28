@@ -8,6 +8,7 @@ import {
   FindingPayloadSchema,
   PhasePayloadSchema,
   ResolveFindingPayloadSchema,
+  SetGraphMetaPayloadSchema,
   UpdateActionPayloadSchema,
   UpdateActionStatusPayloadSchema,
   UpdateArtifactGatePayloadSchema,
@@ -226,6 +227,7 @@ const VALIDATORS: Record<GraphEventOp, OpValidator> = {
   link_nodes: validateLinkNodes,
   supersede_action: validateSupersedeAction,
   propose_decision_supersede: validateProposeDecisionSupersede,
+  set_graph_meta: async (_ctx, _graph, raw) => SetGraphMetaPayloadSchema.parse(raw),
 };
 
 export function validateEventPayload(

@@ -16,6 +16,7 @@ import {
   ProposeDecisionSupersedePayloadSchema,
   RationaleSchema,
   ResolveFindingPayloadSchema,
+  SetGraphMetaPayloadSchema,
   SupersedeActionPayloadSchema,
   UpdateActionPayloadSchema,
   UpdateActionStatusPayloadSchema,
@@ -221,6 +222,15 @@ function registerGovernanceAndArtifactTools(
         id: p.id,
         gate_status: p.gate_status,
       })),
+    ),
+  );
+
+  server.tool(
+    "set_graph_meta",
+    "Set graph classification metadata (kind: project | informational | system).",
+    { ...baseWriteParams, ...SetGraphMetaPayloadSchema.shape },
+    wrapTool(async (args) =>
+      commitAndSummarize(store, "set_graph_meta", args, (_ev, p) => ({ kind: p.kind })),
     ),
   );
 

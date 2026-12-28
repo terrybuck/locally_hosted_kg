@@ -211,6 +211,15 @@ export const ReparentActionPayloadSchema = z.object({
 });
 export type ReparentActionPayload = z.infer<typeof ReparentActionPayloadSchema>;
 
+export const GraphKindSchema = z.enum(["project", "informational", "system"]);
+export type GraphKind = z.infer<typeof GraphKindSchema>;
+export const DEFAULT_GRAPH_KIND: GraphKind = "project";
+
+export const SetGraphMetaPayloadSchema = z.object({
+  kind: GraphKindSchema
+});
+export type SetGraphMetaPayload = z.infer<typeof SetGraphMetaPayloadSchema>;
+
 export const GraphEventOpSchema = z.enum([
   "upsert_phase",
   "upsert_constraint",
@@ -227,7 +236,8 @@ export const GraphEventOpSchema = z.enum([
   "resolve_finding",
   "link_nodes",
   "supersede_action",
-  "propose_decision_supersede"
+  "propose_decision_supersede",
+  "set_graph_meta"
 ]);
 export type GraphEventOp = z.infer<typeof GraphEventOpSchema>;
 
