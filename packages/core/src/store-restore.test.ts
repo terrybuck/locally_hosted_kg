@@ -153,6 +153,66 @@ describe("store-restore & EventLogStore raw backup helpers", () => {
     }
   });
 
+  it("blocks seed_decision (non-proposed) and accepted link_nodes over HTTP restore while allowing proposed and host CLI", () => {
+    const e1 = makeEvent(1);
+    const seedImplicitAccepted: GraphEvent = {
+      ...makeEvent(2, "demo", "Seeded", "seed_decision"),
+      payload: { id: "dec:1", title: "Seeded ADR", rationale: "Bypass attempt" },
+    };
+    const seedExplicitAccepted: GraphEvent = {
+      ...seedImplicitAccepted,
+      payload: { ...seedImplicitAccepted.payload, status: "accepted" },
+    };
+    const seedProposed: GraphEvent = {
+      ...seedImplicitAccepted,
+      payload: { ...seedImplicitAccepted.payload, status: "proposed" },
+    };
+    const linkAccepted: GraphEvent = {
+      ...makeEvent(2, "demo", "Link", "link_nodes"),
+      payload: { src: "dec:2", dst: "dec:1", relation: "SUPERSEDES", approval_state: "accepted" },
+    };
+    const linkProposed: GraphEvent = {
+      ...linkAccepted,
+      payload: { src: "dec:2", dst: "dec:1", relation: "SUPERSEDES", approval_state: "proposed" },
+    };
+
+    expect(hasNewApprovalEvent([e1], [e1, seedImplicitAccepted])).toBe(true);
+    expect(hasNewApprovalEvent([e1], [e1, seedExplicitAccepted])).toBe(true);
+    expect(hasNewApprovalEvent([e1], [e1, seedProposed])).toBe(false);
+    expect(hasNewApprovalEvent([e1], [e1, linkAccepted])).toBe(true);
+    expect(hasNewApprovalEvent([e1], [e1, linkProposed])).toBe(false);
+
+    for (const bypassEv of [seedImplicitAccepted, seedExplicitAccepted, linkAccepted]) {
+      try {
+        assertRestoreAllowed("demo", "fast_forward", [e1], [e1, bypassEv], {
+          allowForce: false,
+          allowNewApprovals: false,
+        });
+        expect.unreachable();
+      } catch (err) {
+        expect((err as GuardrailError).code).toBe("APPROVAL_RESTORE_FORBIDDEN");
+      }
+      expect(() =>
+        assertRestoreAllowed("demo", "fast_forward", [e1], [e1, bypassEv], {
+          allowNewApprovals: true,
+        }),
+      ).not.toThrow();
+    }
+
+    expect(() =>
+      assertRestoreAllowed("demo", "fast_forward", [e1], [e1, seedProposed], {
+        allowForce: false,
+        allowNewApprovals: false,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertRestoreAllowed("demo", "fast_forward", [e1], [e1, linkProposed], {
+        allowForce: false,
+        allowNewApprovals: false,
+      }),
+    ).not.toThrow();
+  });
+
   it("reads, replaces, removes, and clears raw graph files via EventLogStore", () => {
     const dir = makeDir();
     const log = new EventLogStore(dir);
