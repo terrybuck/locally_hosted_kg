@@ -29,6 +29,7 @@ import {
   startBackupScheduler,
   type BackupSchedulerStatus,
 } from "./backup-scheduler.js";
+import { SseHub, parseEventsGraphFilter } from "./sse.js";
 
 const PORT = Number(process.env.PORT ?? "8787");
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -40,6 +41,7 @@ const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MiB (supports restoring large event
 const ENDPOINTS = [
   "/health",
   "/mcp",
+  "/events",
   "/cli/version",
   "/cli/kg.mjs",
   "/graphs/:graph/backup",
@@ -52,6 +54,7 @@ export interface HttpHandlerOptions {
   enableDecisionApprovalTool: boolean;
   authConfig: AuthConfig;
   getBackupStatus?: () => BackupSchedulerStatus;
+  sseHub?: SseHub;
 }
 
 async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
@@ -252,6 +255,23 @@ async function handleMcpRequest(
   sendJson(res, 404, { error: "Not found", endpoints: ENDPOINTS });
 }
 
+function handleEventsRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  opts: HttpHandlerOptions,
+): void {
+  if (!opts.sseHub) {
+    sendJson(res, 503, { error: "EVENTS_UNAVAILABLE", message: "Event stream is not enabled" });
+    return;
+  }
+  const filter = parseEventsGraphFilter(req.url);
+  if (!filter.ok) {
+    sendJson(res, 400, { error: "INVALID_REQUEST", message: filter.message });
+    return;
+  }
+  opts.sseHub.handleRequest(req, res, filter.graph);
+}
+
 async function dispatchProtectedRoute(
   store: GraphStore,
   pathname: string,
@@ -259,6 +279,10 @@ async function dispatchProtectedRoute(
   res: http.ServerResponse,
   opts: HttpHandlerOptions,
 ): Promise<void> {
+  if (pathname === "/events" && req.method === "GET") {
+    handleEventsRequest(req, res, opts);
+    return;
+  }
   if (pathname === "/cli/version" && req.method === "GET") {
     handleCliVersion(res);
     return;
@@ -369,6 +393,7 @@ export async function startServer() {
   const backupScheduler = startBackupScheduler(store, backupConfig, {
     onLog: (msg) => console.log(msg),
   });
+  const sseHub = new SseHub(store);
 
   const httpServer = http.createServer(
     createHttpRequestHandler(store, {
@@ -376,6 +401,7 @@ export async function startServer() {
       enableDecisionApprovalTool: ENABLE_MCP_DECISION_APPROVAL,
       authConfig,
       getBackupStatus: () => backupScheduler.getStatus(),
+      sseHub,
     }),
   );
 
@@ -395,6 +421,7 @@ export async function startServer() {
 
   const shutdown = async () => {
     console.log("[kg-mcp] Shutting down...");
+    sseHub.close();
     backupScheduler.stop();
     httpServer.close();
     await store.close();
@@ -403,7 +430,7 @@ export async function startServer() {
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 
-  return { httpServer, store, backupScheduler };
+  return { httpServer, store, backupScheduler, sseHub };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
