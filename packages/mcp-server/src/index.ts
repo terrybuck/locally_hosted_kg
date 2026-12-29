@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { GraphStore, listGraphs } from "@repo-graphs/core";
 import {
+  checkAdminAuth,
   checkHttpAuth,
   isAuthorizedRequest,
   parseRequestPathname,
@@ -17,6 +18,12 @@ import {
   parseGraphSyncRoute,
   restoreGraphFromRequest,
 } from "./graph-sync.js";
+import {
+  approveDecisionFromRequest,
+  classifyApprovalError,
+  parseDecisionApprovalRoute,
+  type DecisionApprovalRoute,
+} from "./decision-approval.js";
 import {
   resolveBackupScheduleConfig,
   startBackupScheduler,
@@ -37,6 +44,7 @@ const ENDPOINTS = [
   "/cli/kg.mjs",
   "/graphs/:graph/backup",
   "/graphs/:graph/restore",
+  "/graphs/:graph/decisions/:id/approve",
 ];
 
 export interface HttpHandlerOptions {
@@ -271,6 +279,39 @@ async function dispatchProtectedRoute(
   sendJson(res, 404, { error: "Not found", endpoints: ENDPOINTS });
 }
 
+async function handleDecisionApprovalRequest(
+  store: GraphStore,
+  route: DecisionApprovalRoute,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  opts: HttpHandlerOptions,
+): Promise<void> {
+  const auth = checkAdminAuth(req.headers, opts.authConfig);
+  if (!auth.ok) {
+    sendJson(res, auth.status, auth.payload, auth.headers);
+    return;
+  }
+  if (req.method !== "POST") {
+    sendJson(
+      res,
+      405,
+      {
+        error: "METHOD_NOT_ALLOWED",
+        message: `Unsupported method ${req.method} for decision approval`,
+      },
+      { Allow: "POST" },
+    );
+    return;
+  }
+  try {
+    const body = await readJsonBody(req);
+    sendJson(res, 200, await approveDecisionFromRequest(store, route.graph, route.id, body));
+  } catch (err) {
+    const classified = classifyApprovalError(err);
+    sendJson(res, classified.status, classified.payload);
+  }
+}
+
 async function handleHttpRequest(
   store: GraphStore,
   req: http.IncomingMessage,
@@ -285,6 +326,11 @@ async function handleHttpRequest(
   if (pathname === "/health" && req.method === "GET") {
     const authorized = isAuthorizedRequest(req.headers, opts.authConfig);
     await handleHealth(store, res, opts, authorized);
+    return;
+  }
+  const approvalRoute = parseDecisionApprovalRoute(pathname);
+  if (approvalRoute) {
+    await handleDecisionApprovalRequest(store, approvalRoute, req, res, opts);
     return;
   }
   const auth = checkHttpAuth(req.headers, opts.authConfig);
