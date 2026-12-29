@@ -166,6 +166,28 @@ To let a cloud session read and write your local KG, give it:
 
 ---
 
+## Step 6 — (Optional) Jev Tunnel Traffic Watchdog & Audit Log
+
+`kg-mcp` includes a built-in, opt-in **Jev (TypeSafe AI System One) tunnel watchdog** that monitors both inbound and outbound HTTP/MCP traffic crossing your Cloudflare Tunnel (`cf-connecting-ip`, `cf-ipcountry`, `cf-ray`, path, auth status, MCP tool/actor, request bytes, and outbound response bytes — never logging `Authorization` or `CF-Access-*` secrets).
+
+- **Zero local noise:** By default (`KG_WATCHDOG_TUNNEL_ONLY=true`), local loopback health checks from the Windows tray are ignored and produce **0 Jev calls**.
+- **Windowed triage + deterministic fast-path:** Aggregates tunnel requests over `KG_WATCHDOG_INTERVAL_MS` (default `60000` ms) and scores them with Jev (`recon_or_probing`, `data_exfiltration_risk`, `anomalous_mcp_usage`, `severity`, `primary_category`), plus deterministic fast-path rules (`401` bursts, `413` oversized payloads, `404` probing, large outbound responses).
+- **Fail-safe alerts:** Sends a color-coded Discord embed when `DISCORD_WEBHOOK_URL` is configured (and logs a structured `[kg-watchdog] ALERT:` line to container logs).
+
+To enable it, add your keys to `.env` and click **Rebuild & Restart KG** (or re-run `docker compose -f docker-compose.yml -f docker-compose.cloudflare.yml up -d --build`):
+
+```dotenv
+TYPESAFE_API_KEY=<your-typesafe-api-key>
+DISCORD_WEBHOOK_URL=<your-discord-webhook-url>
+# Optional overrides:
+# JEV_MODEL=jev-latest
+# KG_WATCHDOG_INTERVAL_MS=60000
+# KG_WATCHDOG_TUNNEL_ONLY=true
+# KG_AUDIT_LOG_PATH=/tmp/kg-audit.jsonl
+```
+
+---
+
 ## Troubleshooting
 
 | Symptom | Likely Cause | Fix |

@@ -10,6 +10,16 @@ import {
   resolveAuthConfig,
   type AuthConfig,
 } from "./auth.js";
+import {
+  createAuditSink,
+  extractAuditRequestMeta,
+  extractMcpSummary,
+  trackResponseBytes,
+  type AuditAuthOutcome,
+  type AuditSink,
+  type McpRequestSummary,
+} from "./audit-log.js";
+import { createTunnelWatchdog, resolveWatchdogConfig } from "./tunnel-watchdog.js";
 import { createKgMcpServer } from "./tools.js";
 import { loadCliBundle } from "./cli-bundle.js";
 import {
@@ -55,14 +65,26 @@ export interface HttpHandlerOptions {
   authConfig: AuthConfig;
   getBackupStatus?: () => BackupSchedulerStatus;
   sseHub?: SseHub;
+  auditSink?: AuditSink;
 }
 
-async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+interface RequestAuditState {
+  pathname: string;
+  auth: AuditAuthOutcome;
+  reqBytes: number;
+  mcpSummary: McpRequestSummary;
+}
+
+async function readJsonBody(
+  req: http.IncomingMessage,
+  onBytes?: (bytes: number) => void,
+): Promise<unknown> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
     const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
     total += buf.length;
+    onBytes?.(total);
     if (total > MAX_BODY_BYTES) {
       throw new Error("BODY_TOO_LARGE");
     }
@@ -152,6 +174,7 @@ async function handleGraphSyncRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   opts: HttpHandlerOptions,
+  audit: RequestAuditState,
 ): Promise<void> {
   try {
     if (action === "backup" && req.method === "GET") {
@@ -159,7 +182,9 @@ async function handleGraphSyncRequest(
       return;
     }
     if (action === "restore" && req.method === "POST") {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, (bytes) => {
+        audit.reqBytes = bytes;
+      });
       sendJson(
         res,
         200,
@@ -185,10 +210,13 @@ async function handleMcpPost(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   opts: HttpHandlerOptions,
+  audit: RequestAuditState,
 ): Promise<void> {
   let body: unknown;
   try {
-    body = await readJsonBody(req);
+    body = await readJsonBody(req, (bytes) => {
+      audit.reqBytes = bytes;
+    });
   } catch (err) {
     const tooLarge = err instanceof Error && err.message === "BODY_TOO_LARGE";
     sendJson(res, tooLarge ? 413 : 400, {
@@ -201,6 +229,7 @@ async function handleMcpPost(
     });
     return;
   }
+  audit.mcpSummary = extractMcpSummary(body);
 
   const mcpServer = createKgMcpServer(store, {
     defaultGraph: opts.defaultGraph,
@@ -234,9 +263,10 @@ async function handleMcpRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   opts: HttpHandlerOptions,
+  audit: RequestAuditState,
 ): Promise<void> {
   if (req.method === "POST") {
-    await handleMcpPost(store, req, res, opts);
+    await handleMcpPost(store, req, res, opts, audit);
     return;
   }
   if (req.method === "GET" || req.method === "DELETE") {
@@ -278,6 +308,7 @@ async function dispatchProtectedRoute(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   opts: HttpHandlerOptions,
+  audit: RequestAuditState,
 ): Promise<void> {
   if (pathname === "/events" && req.method === "GET") {
     handleEventsRequest(req, res, opts);
@@ -293,11 +324,11 @@ async function dispatchProtectedRoute(
   }
   const syncRoute = parseGraphSyncRoute(pathname);
   if (syncRoute) {
-    await handleGraphSyncRequest(store, syncRoute.graph, syncRoute.action, req, res, opts);
+    await handleGraphSyncRequest(store, syncRoute.graph, syncRoute.action, req, res, opts, audit);
     return;
   }
   if (pathname === "/mcp") {
-    await handleMcpRequest(store, req, res, opts);
+    await handleMcpRequest(store, req, res, opts, audit);
     return;
   }
   sendJson(res, 404, { error: "Not found", endpoints: ENDPOINTS });
@@ -341,14 +372,18 @@ async function handleHttpRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   opts: HttpHandlerOptions,
+  audit: RequestAuditState,
 ): Promise<void> {
   const pathname = parseRequestPathname(req.url);
   if (!pathname) {
     sendJson(res, 400, { error: "BAD_REQUEST", message: "Invalid request URL" });
     return;
   }
+  audit.pathname = pathname;
+  const authRequired = Boolean(opts.authConfig.token);
   if (pathname === "/health" && req.method === "GET") {
     const authorized = isAuthorizedRequest(req.headers, opts.authConfig);
+    audit.auth = !authRequired ? "auth_disabled" : authorized ? "ok" : "unauth_health";
     await handleHealth(store, res, opts, authorized);
     return;
   }
@@ -359,10 +394,12 @@ async function handleHttpRequest(
   }
   const auth = checkHttpAuth(req.headers, opts.authConfig);
   if (!auth.ok) {
+    audit.auth = "unauthorized";
     sendJson(res, auth.status, auth.payload, auth.headers);
     return;
   }
-  await dispatchProtectedRoute(store, pathname, req, res, opts);
+  audit.auth = authRequired ? "ok" : "auth_disabled";
+  await dispatchProtectedRoute(store, pathname, req, res, opts, audit);
 }
 
 export function createHttpRequestHandler(
@@ -370,7 +407,34 @@ export function createHttpRequestHandler(
   opts: HttpHandlerOptions,
 ): http.RequestListener {
   return (req, res) => {
-    handleHttpRequest(store, req, res, opts).catch((err) => {
+    const startMs = Date.now();
+    const getResBytes = opts.auditSink ? trackResponseBytes(res) : undefined;
+    const contentLength = Number(req.headers["content-length"] ?? "0");
+    const audit: RequestAuditState = {
+      pathname: req.url ?? "/",
+      auth: opts.authConfig.token ? "unauthorized" : "auth_disabled",
+      reqBytes: Number.isFinite(contentLength) && contentLength > 0 ? contentLength : 0,
+      mcpSummary: {},
+    };
+    if (opts.auditSink && getResBytes) {
+      const sink = opts.auditSink;
+      const meta = extractAuditRequestMeta(req);
+      res.on("finish", () => {
+        sink.record({
+          ts: new Date().toISOString(),
+          ...meta,
+          method: req.method ?? "UNKNOWN",
+          pathname: audit.pathname,
+          auth: audit.auth,
+          status: res.statusCode,
+          req_bytes: audit.reqBytes,
+          res_bytes: getResBytes(),
+          duration_ms: Date.now() - startMs,
+          ...audit.mcpSummary,
+        });
+      });
+    }
+    handleHttpRequest(store, req, res, opts, audit).catch((err) => {
       console.error("[kg-mcp] Unhandled HTTP error:", err);
       if (!res.headersSent) {
         sendJson(res, 500, { error: "INTERNAL_ERROR", message: "Internal server error" });
@@ -394,6 +458,39 @@ export async function startServer() {
     onLog: (msg) => console.log(msg),
   });
   const sseHub = new SseHub(store);
+  const watchdogConfig = resolveWatchdogConfig(process.env);
+  const watchdog = watchdogConfig
+    ? createTunnelWatchdog(watchdogConfig, {
+        onLog: (msg) => console.log(msg),
+        onError: (msg, err) => console.error(msg, err),
+        onAlert: (alert) => {
+          console.warn(
+            "[kg-watchdog] ALERT:",
+            JSON.stringify({
+              category: alert.assessment?.primary_category ?? "fast_path",
+              severity: alert.assessment?.severity,
+              fast_path: alert.fastPathSignals,
+              requests: alert.summary.total_requests,
+              unauthorized: alert.summary.unauthorized_count,
+              res_bytes: alert.summary.total_res_bytes,
+            }),
+          );
+        },
+      })
+    : undefined;
+  watchdog?.start();
+
+  const auditLogPath = process.env.KG_AUDIT_LOG_PATH?.trim() || undefined;
+  const auditSink =
+    auditLogPath || watchdog
+      ? createAuditSink({
+          logPath: auditLogPath,
+          onEvent: (event) => {
+            watchdog?.ingest(event);
+          },
+          onError: (err) => console.error("[kg-audit] Failed to write audit log:", err),
+        })
+      : undefined;
 
   const httpServer = http.createServer(
     createHttpRequestHandler(store, {
@@ -402,6 +499,7 @@ export async function startServer() {
       authConfig,
       getBackupStatus: () => backupScheduler.getStatus(),
       sseHub,
+      ...(auditSink ? { auditSink } : {}),
     }),
   );
 
@@ -423,6 +521,7 @@ export async function startServer() {
     console.log("[kg-mcp] Shutting down...");
     sseHub.close();
     backupScheduler.stop();
+    watchdog?.stop();
     httpServer.close();
     await store.close();
     process.exit(0);

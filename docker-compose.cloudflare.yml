@@ -18,6 +18,15 @@ services:
       # Fail closed: require a non-empty, non-whitespace Bearer token whenever the tunnel is enabled.
       KG_REQUIRE_AUTH: "true"
       KG_API_TOKEN: "${KG_API_TOKEN:?Set KG_API_TOKEN in .env before starting the Cloudflare Tunnel}"
+      # Optional Jev tunnel traffic watchdog & sanitized JSONL audit log (disabled unless TYPESAFE_API_KEY is set)
+      TYPESAFE_API_KEY: "${TYPESAFE_API_KEY:-}"
+      TYPESAFE_API_URL: "${TYPESAFE_API_URL:-}"
+      JEV_MODEL: "${JEV_MODEL:-}"
+      DISCORD_WEBHOOK_URL: "${DISCORD_WEBHOOK_URL:-}"
+      KG_WATCHDOG_ENABLED: "${KG_WATCHDOG_ENABLED:-}"
+      KG_WATCHDOG_INTERVAL_MS: "${KG_WATCHDOG_INTERVAL_MS:-}"
+      KG_WATCHDOG_TUNNEL_ONLY: "${KG_WATCHDOG_TUNNEL_ONLY:-}"
+      KG_AUDIT_LOG_PATH: "${KG_AUDIT_LOG_PATH:-}"
 
   cloudflared:
     image: "${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}"
