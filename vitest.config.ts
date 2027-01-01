@@ -1,13 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { BaseSequencer, type WorkspaceSpec } from "vitest/node";
+import { BaseSequencer, type TestSpecification } from "vitest/node";
 
 class FastestFirstSequencer extends BaseSequencer {
-  async sort(files: WorkspaceSpec[]): Promise<WorkspaceSpec[]> {
+  async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
     return [...files].sort((a, b) => {
-      const aInt = a[1].includes(".integration.") ? 1 : 0;
-      const bInt = b[1].includes(".integration.") ? 1 : 0;
-      return aInt - bInt || a[1].localeCompare(b[1]);
+      const aInt = a.moduleId.includes(".integration.") ? 1 : 0;
+      const bInt = b.moduleId.includes(".integration.") ? 1 : 0;
+      return aInt - bInt || a.moduleId.localeCompare(b.moduleId);
     });
   }
 }
