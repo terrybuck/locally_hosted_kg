@@ -2,9 +2,12 @@ import http from "node:http";
 import type { GraphStore } from "@repo-graphs/core";
 import { describe, expect, it } from "vitest";
 import {
+  checkAdminAuth,
   checkHttpAuth,
   extractBearerToken,
+  getAuthRotationStatus,
   isAuthorizedRequest,
+  isPreviousTokenActive,
   parseRequestPathname,
   resolveAuthConfig,
   timingSafeTokenEqual,
@@ -115,6 +118,13 @@ describe("mcp-server Bearer token auth", () => {
       const hAuthJson = (await hAuth.json()) as Record<string, unknown>;
       expect(hAuthJson.status).toBe("ok");
       expect(hAuthJson.auth_required).toBe(true);
+      expect(hAuthJson.auth_rotation).toEqual({
+        api_previous_active: false,
+        api_previous_expires_at: null,
+        admin_configured: false,
+        admin_previous_active: false,
+        admin_previous_expires_at: null,
+      });
       expect(hAuthJson.default_graph).toBe("repo_graphs");
       expect(Array.isArray(hAuthJson.graphs)).toBe(true);
 
@@ -148,5 +158,66 @@ describe("mcp-server Bearer token auth", () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it("supports zero-downtime previous API and admin tokens with expiry enforcement", () => {
+    const now = Date.parse("2027-01-01T12:00:00.000Z");
+    const futureIso = "2027-01-02T12:00:00.000Z";
+    const pastIso = "2026-12-31T12:00:00.000Z";
+
+    expect(() =>
+      resolveAuthConfig({
+        KG_API_TOKEN: "new-api",
+        KG_API_TOKEN_PREVIOUS_EXPIRES_AT: "not-a-date",
+      }),
+    ).toThrow(/valid ISO-8601/);
+
+    const activeConfig = resolveAuthConfig({
+      KG_API_TOKEN: "new-api",
+      KG_API_TOKEN_PREVIOUS: "old-api",
+      KG_API_TOKEN_PREVIOUS_EXPIRES_AT: futureIso,
+      KG_ADMIN_TOKEN: "new-admin",
+      KG_ADMIN_TOKEN_PREVIOUS: "old-admin",
+      KG_ADMIN_TOKEN_PREVIOUS_EXPIRES_AT: futureIso,
+    });
+
+    expect(isPreviousTokenActive("old-api", undefined, now)).toBe(true);
+    expect(isPreviousTokenActive(undefined, futureIso, now)).toBe(false);
+    expect(isAuthorizedRequest({ authorization: "Bearer new-api" }, activeConfig, now)).toBe(true);
+    expect(isAuthorizedRequest({ authorization: "Bearer old-api" }, activeConfig, now)).toBe(true);
+    expect(isAuthorizedRequest({ authorization: "Bearer wrong" }, activeConfig, now)).toBe(false);
+    expect(checkAdminAuth({ authorization: "Bearer new-admin" }, activeConfig, now)).toEqual({
+      ok: true,
+    });
+    expect(checkAdminAuth({ authorization: "Bearer old-admin" }, activeConfig, now)).toEqual({
+      ok: true,
+    });
+    expect(getAuthRotationStatus(activeConfig, now)).toEqual({
+      api_previous_active: true,
+      api_previous_expires_at: futureIso,
+      admin_configured: true,
+      admin_previous_active: true,
+      admin_previous_expires_at: futureIso,
+    });
+
+    const expiredConfig = resolveAuthConfig({
+      KG_API_TOKEN: "new-api",
+      KG_API_TOKEN_PREVIOUS: "old-api",
+      KG_API_TOKEN_PREVIOUS_EXPIRES_AT: pastIso,
+      KG_ADMIN_TOKEN: "new-admin",
+      KG_ADMIN_TOKEN_PREVIOUS: "old-admin",
+      KG_ADMIN_TOKEN_PREVIOUS_EXPIRES_AT: pastIso,
+    });
+
+    expect(isAuthorizedRequest({ authorization: "Bearer new-api" }, expiredConfig, now)).toBe(true);
+    expect(isAuthorizedRequest({ authorization: "Bearer old-api" }, expiredConfig, now)).toBe(false);
+    expect(checkAdminAuth({ authorization: "Bearer old-admin" }, expiredConfig, now).ok).toBe(false);
+    expect(getAuthRotationStatus(expiredConfig, now)).toEqual({
+      api_previous_active: false,
+      api_previous_expires_at: null,
+      admin_configured: true,
+      admin_previous_active: false,
+      admin_previous_expires_at: null,
+    });
   });
 });
