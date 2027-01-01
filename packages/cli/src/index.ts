@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -13,6 +14,11 @@ import {
   type ChangeScope,
 } from "@repo-graphs/core";
 import { syncRepoArtifacts } from "./sync-artifacts.js";
+import {
+  parseDotEnv,
+  rotateTokensFile,
+  type RotationTarget,
+} from "./token-rotation.js";
 
 const FALKORDB_URL = process.env.FALKORDB_URL ?? "redis://127.0.0.1:6379";
 const GRAPHS_DIR = process.env.GRAPHS_DIR ?? path.resolve(process.cwd(), "graphs");
@@ -29,6 +35,9 @@ const VALUE_FLAGS = new Set([
   "--until",
   "--limit",
   "--confirm",
+  "--env",
+  "--target",
+  "--grace-hours",
 ]);
 
 interface ParsedArgs {
@@ -170,6 +179,74 @@ const COMMANDS: Record<string, CliHandler> = {
   },
 };
 
+function parseRotationTarget(raw?: string): RotationTarget {
+  if (!raw || raw === "api") return "api";
+  if (raw === "admin" || raw === "both") return raw;
+  throw new Error(`Invalid --target '${raw}'. Expected one of: api, admin, both`);
+}
+
+function updateWindowsUserKgToken(token: string): boolean {
+  if (process.platform !== "win32") return false;
+  const res = spawnSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      "[Environment]::SetEnvironmentVariable('KG_TOKEN', $env:KG_ROTATED_TOKEN, 'User')",
+    ],
+    {
+      env: { ...process.env, KG_ROTATED_TOKEN: token },
+      stdio: "ignore",
+    },
+  );
+  return res.status === 0;
+}
+
+function restartKgMcpContainer(envPath: string): boolean {
+  const repoDir = path.dirname(envPath);
+  const args = ["compose", "-f", "docker-compose.yml"];
+  const cfCompose = path.join(repoDir, "docker-compose.cloudflare.yml");
+  const envMap = fs.existsSync(envPath) ? parseDotEnv(fs.readFileSync(envPath, "utf8")) : new Map();
+  if (fs.existsSync(cfCompose) && (envMap.get("CLOUDFLARE_TUNNEL_TOKEN") ?? "").trim()) {
+    args.push("-f", "docker-compose.cloudflare.yml");
+  }
+  args.push("up", "-d", "kg-mcp");
+  const res = spawnSync("docker", args, { cwd: repoDir, stdio: "inherit" });
+  return res.status === 0;
+}
+
+function runRotateTokens(parsed: ParsedArgs): void {
+  const envPath = parsed.getStr("--env") ?? path.resolve(process.cwd(), ".env");
+  const target = parseRotationTarget(parsed.getStr("--target"));
+  const graceRaw = parsed.getStr("--grace-hours");
+  const graceHours = graceRaw !== undefined ? Number(graceRaw) : 24;
+  const revokePreviousOnly = parsed.has("--revoke-previous");
+  const dryRun = parsed.has("--dry-run");
+
+  const result = rotateTokensFile(envPath, {
+    target,
+    graceHours,
+    revokePreviousOnly,
+    dryRun,
+  });
+
+  const userEnvUpdated =
+    !dryRun && parsed.has("--update-user-env") && result.rotated.api
+      ? updateWindowsUserKgToken(result.rotated.api.token)
+      : false;
+  const restarted = !dryRun && parsed.has("--restart") ? restartKgMcpContainer(result.envPath) : false;
+
+  printJson({
+    env_path: result.envPath,
+    dry_run: result.dryRun,
+    target,
+    rotated: result.rotated,
+    revoked_previous: result.revokedPrevious,
+    user_env_updated: userEnvUpdated,
+    restarted,
+  });
+}
+
 const USAGE_TEXT = `Usage:
   sync-artifacts <graph> --repo <path>
   replay <graph>
@@ -177,6 +254,7 @@ const USAGE_TEXT = `Usage:
   clear <graph> --confirm <graph>                      (human-only: intentionally wipes a graph)
   snapshot <graph>
   approve <graph> <decision-id> [--reject | --defer] [--note "..."] [--actor "human"]
+  rotate-tokens [--target api|admin|both] [--grace-hours 24] [--revoke-previous] [--env .env] [--update-user-env] [--restart] [--dry-run]
   audit <graph>
   export <graph> [--view mvp_roadmap|critical_path|decisions|tech_debt|history|full]
   history <graph> <node-id> [--no-edges] [--limit N]
@@ -191,12 +269,17 @@ async function main() {
     return;
   }
 
+  const parsed = parseArgs(rawArgs);
+  if (cmd === "rotate-tokens") {
+    runRotateTokens(parsed);
+    return;
+  }
+
   const handler = COMMANDS[cmd];
   if (!handler) {
     throw new Error(`Unknown command: ${cmd}`);
   }
 
-  const parsed = parseArgs(rawArgs);
   const store = await GraphStore.connect({
     falkorUrl: FALKORDB_URL,
     graphsDir: GRAPHS_DIR,

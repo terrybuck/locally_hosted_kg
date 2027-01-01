@@ -27,6 +27,7 @@
     "clear": "node packages/cli/dist/index.js clear",
     "snapshot": "node packages/cli/dist/index.js snapshot",
     "approve": "node packages/cli/dist/index.js approve",
+    "rotate-tokens": "node packages/cli/dist/index.js rotate-tokens",
     "audit": "node packages/cli/dist/index.js audit",
     "export": "node packages/cli/dist/index.js export",
     "history": "node packages/cli/dist/index.js history",

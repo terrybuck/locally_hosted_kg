@@ -5,6 +5,7 @@ import { GraphStore, listGraphs } from "@repo-graphs/core";
 import {
   checkAdminAuth,
   checkHttpAuth,
+  getAuthRotationStatus,
   isAuthorizedRequest,
   parseRequestPathname,
   resolveAuthConfig,
@@ -127,6 +128,7 @@ async function handleHealth(
     sendJson(res, dbOk ? 200 : 503, {
       status: dbOk ? "ok" : "degraded",
       auth_required: authRequired,
+      auth_rotation: getAuthRotationStatus(opts.authConfig),
       default_graph: opts.defaultGraph,
       graphs,
       ...(cli ? { cli_version: cli.version, cli_sha256: cli.sha256 } : {}),

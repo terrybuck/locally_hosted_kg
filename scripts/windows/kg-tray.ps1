@@ -304,6 +304,17 @@ $ItemCopyMcp = New-Object System.Windows.Forms.ToolStripMenuItem("Copy MCP URL (
 $ItemOpenHealth = New-Object System.Windows.Forms.ToolStripMenuItem("Open Health JSON")
 $ItemSyncNow = New-Object System.Windows.Forms.ToolStripMenuItem("Sync Registered .kg/ Backups Now")
 
+$ItemTokensMenu = New-Object System.Windows.Forms.ToolStripMenuItem("Tokens")
+$ItemRotateApiToken = New-Object System.Windows.Forms.ToolStripMenuItem("Rotate API Token (24h grace)")
+$ItemRotateAdminToken = New-Object System.Windows.Forms.ToolStripMenuItem("Rotate Admin Token (24h grace)")
+$ItemRotateBothTokens = New-Object System.Windows.Forms.ToolStripMenuItem("Rotate Both Tokens (24h grace)")
+$ItemRevokePreviousTokens = New-Object System.Windows.Forms.ToolStripMenuItem("Revoke Previous Tokens Now")
+[void]$ItemTokensMenu.DropDownItems.Add($ItemRotateApiToken)
+[void]$ItemTokensMenu.DropDownItems.Add($ItemRotateAdminToken)
+[void]$ItemTokensMenu.DropDownItems.Add($ItemRotateBothTokens)
+[void]$ItemTokensMenu.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$ItemTokensMenu.DropDownItems.Add($ItemRevokePreviousTokens)
+
 $ItemStart = New-Object System.Windows.Forms.ToolStripMenuItem("Start KG")
 $ItemRestart = New-Object System.Windows.Forms.ToolStripMenuItem("Restart KG")
 $ItemRebuild = New-Object System.Windows.Forms.ToolStripMenuItem("Rebuild && Restart KG")
@@ -325,6 +336,7 @@ $ItemStopAndQuit = New-Object System.Windows.Forms.ToolStripMenuItem("Stop KG &&
 [void]$Menu.Items.Add($ItemCopyMcp)
 [void]$Menu.Items.Add($ItemOpenHealth)
 [void]$Menu.Items.Add($ItemSyncNow)
+[void]$Menu.Items.Add($ItemTokensMenu)
 [void]$Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$Menu.Items.Add($ItemStart)
 [void]$Menu.Items.Add($ItemRestart)
@@ -369,6 +381,7 @@ function Update-UiState {
     $ItemRestart.Enabled = $canRunActions
     $ItemRebuild.Enabled = $canRunActions
     $ItemStop.Enabled = $canRunActions
+    $ItemTokensMenu.Enabled = $canRunActions
     $ItemStopAndQuit.Enabled = $canRunActions
 }
 
@@ -527,6 +540,153 @@ $ItemCopyMcp.Add_Click({
 
 $ItemOpenHealth.Add_Click({
     Start-Process $HealthUrl | Out-Null
+})
+
+function New-RandomHexToken {
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($bytes)
+    } finally {
+        $rng.Dispose()
+    }
+    return ($bytes | ForEach-Object { "{0:x2}" -f $_ }) -join ""
+}
+
+function Set-DotEnvValues {
+    param(
+        [string]$EnvPath,
+        [hashtable]$Updates
+    )
+
+    $lines = if (Test-Path $EnvPath) { @(Get-Content -Path $EnvPath -ErrorAction SilentlyContinue) } else { @() }
+    $seen = @{}
+    $nextLines = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $lines) {
+        if ($line -match '^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=') {
+            $k = $Matches[1]
+            if ($Updates.ContainsKey($k)) {
+                $seen[$k] = $true
+                $nextLines.Add("$k=$($Updates[$k])")
+                continue
+            }
+        }
+        $nextLines.Add($line)
+    }
+    foreach ($k in $Updates.Keys) {
+        if (-not $seen.ContainsKey($k)) {
+            $nextLines.Add("$k=$($Updates[$k])")
+        }
+    }
+    Set-Content -Path $EnvPath -Value $nextLines -Encoding UTF8
+}
+
+function Invoke-TrayTokenRotation {
+    param(
+        [ValidateSet("api", "admin", "both")]
+        [string]$Target,
+        [switch]$RevokePreviousOnly
+    )
+
+    if ($State.Busy) {
+        Show-TrayBalloon -Title "repo_graphs KG" -Message "Another action is already running ($($State.BusyLabel))."
+        return
+    }
+
+    $prompt = if ($RevokePreviousOnly.IsPresent) {
+        "Immediately revoke all previous grace-period tokens in .env and restart kg-mcp?"
+    } else {
+        "Rotate KG '$Target' token(s) in .env with a 24-hour grace period and restart kg-mcp?"
+    }
+    $confirm = [System.Windows.Forms.MessageBox]::Show(
+        $prompt,
+        "repo_graphs KG - Token Rotation",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+        [System.Windows.Forms.MessageBoxIcon]::Question
+    )
+    if ($confirm -ne [System.Windows.Forms.DialogResult]::Yes) {
+        return
+    }
+
+    $updates = @{}
+    $newApiToken = $null
+    $newAdminToken = $null
+    $expiresAt = (Get-Date).ToUniversalTime().AddHours(24).ToString("o")
+
+    if ($RevokePreviousOnly.IsPresent) {
+        $updates["KG_API_TOKEN_PREVIOUS"] = ""
+        $updates["KG_API_TOKEN_PREVIOUS_EXPIRES_AT"] = ""
+        $updates["KG_ADMIN_TOKEN_PREVIOUS"] = ""
+        $updates["KG_ADMIN_TOKEN_PREVIOUS_EXPIRES_AT"] = ""
+    } else {
+        if ($Target -eq "api" -or $Target -eq "both") {
+            $oldApi = Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_API_TOKEN"
+            $newApiToken = New-RandomHexToken
+            $updates["KG_API_TOKEN"] = $newApiToken
+            if (-not [string]::IsNullOrWhiteSpace($oldApi)) {
+                $updates["KG_API_TOKEN_PREVIOUS"] = $oldApi
+                $updates["KG_API_TOKEN_PREVIOUS_EXPIRES_AT"] = $expiresAt
+            }
+        }
+        if ($Target -eq "admin" -or $Target -eq "both") {
+            $oldAdmin = Read-DotEnvValue -EnvPath $DotEnvPath -Key "KG_ADMIN_TOKEN"
+            $newAdminToken = New-RandomHexToken
+            $updates["KG_ADMIN_TOKEN"] = $newAdminToken
+            if (-not [string]::IsNullOrWhiteSpace($oldAdmin)) {
+                $updates["KG_ADMIN_TOKEN_PREVIOUS"] = $oldAdmin
+                $updates["KG_ADMIN_TOKEN_PREVIOUS_EXPIRES_AT"] = $expiresAt
+            }
+        }
+    }
+
+    try {
+        Set-DotEnvValues -EnvPath $DotEnvPath -Updates $updates
+        if ($newApiToken) {
+            [Environment]::SetEnvironmentVariable("KG_TOKEN", $newApiToken, "User")
+            $env:KG_TOKEN = $newApiToken
+            $env:KG_API_TOKEN = $newApiToken
+        }
+        if ($newAdminToken) {
+            $env:KG_ADMIN_TOKEN = $newAdminToken
+        }
+        Sync-TrayEnvConfig -Force
+        Write-TrayLog "Updated KG tokens in .env (target=$Target, revokePreviousOnly=$($RevokePreviousOnly.IsPresent))"
+    } catch {
+        Write-TrayLog "Token rotation failed: $($_.Exception.Message)"
+        Show-TrayBalloon -Title "repo_graphs KG" -Message "Token rotation failed: $($_.Exception.Message)" -IconType ([System.Windows.Forms.ToolTipIcon]::Error)
+        return
+    }
+
+    if ($newApiToken -and -not $newAdminToken) {
+        [System.Windows.Forms.Clipboard]::SetText($newApiToken)
+        Show-TrayBalloon -Title "repo_graphs KG" -Message "Rotated API token (24h grace). Updated User KG_TOKEN, copied new token to clipboard, and restarting kg-mcp."
+    } elseif ($newAdminToken -and -not $newApiToken) {
+        [System.Windows.Forms.Clipboard]::SetText($newAdminToken)
+        Show-TrayBalloon -Title "repo_graphs KG" -Message "Rotated Admin token (24h grace). Copied new token to clipboard and restarting kg-mcp."
+    } elseif ($newApiToken -and $newAdminToken) {
+        [System.Windows.Forms.Clipboard]::SetText($newApiToken)
+        Show-TrayBalloon -Title "repo_graphs KG" -Message "Rotated API & Admin tokens (24h grace). Updated User KG_TOKEN, copied new API token to clipboard, and restarting kg-mcp."
+    } else {
+        Show-TrayBalloon -Title "repo_graphs KG" -Message "Revoked previous tokens in .env and restarting kg-mcp."
+    }
+
+    Invoke-KgDockerAction -ActionName "Apply Rotated Tokens" -BusyLabel "Applying rotated tokens..." -ComposeSubArgs "up -d kg-mcp"
+}
+
+$ItemRotateApiToken.Add_Click({
+    Invoke-TrayTokenRotation -Target "api"
+})
+
+$ItemRotateAdminToken.Add_Click({
+    Invoke-TrayTokenRotation -Target "admin"
+})
+
+$ItemRotateBothTokens.Add_Click({
+    Invoke-TrayTokenRotation -Target "both"
+})
+
+$ItemRevokePreviousTokens.Add_Click({
+    Invoke-TrayTokenRotation -Target "both" -RevokePreviousOnly
 })
 
 $ItemSyncNow.Add_Click({

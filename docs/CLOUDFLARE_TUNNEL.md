@@ -188,6 +188,24 @@ DISCORD_WEBHOOK_URL=<your-discord-webhook-url>
 
 ---
 
+## Token Rotation (Zero-Downtime Grace Period)
+
+`kg-mcp` supports zero-downtime rotation for both `KG_API_TOKEN` and `KG_ADMIN_TOKEN` via optional previous-token grace variables (`KG_API_TOKEN_PREVIOUS` / `KG_API_TOKEN_PREVIOUS_EXPIRES_AT` and `KG_ADMIN_TOKEN_PREVIOUS` / `KG_ADMIN_TOKEN_PREVIOUS_EXPIRES_AT`). While a grace window is active, both the new and previous tokens are accepted, and authenticated `GET /health` responses include non-secret `auth_rotation` status.
+
+```bash
+# Rotate the API token with a 24-hour grace period, update Windows User KG_TOKEN, and restart kg-mcp
+npm run rotate-tokens -- --target api --grace-hours 24 --update-user-env --restart
+
+# Rotate both API and admin tokens (or preview with --dry-run)
+npm run rotate-tokens -- --target both --grace-hours 24 --restart
+
+# Immediately revoke previous grace-period tokens without rotating the active token
+npm run rotate-tokens -- --target both --revoke-previous --restart
+```
+
+On Windows, you can also right-click the **repo_graphs KG** tray icon and use **Tokens → Rotate API Token / Rotate Admin Token / Rotate Both Tokens / Revoke Previous Tokens Now**.
+---
+
 ## Troubleshooting
 
 | Symptom | Likely Cause | Fix |
