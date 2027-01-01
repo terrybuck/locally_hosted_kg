@@ -222,6 +222,10 @@ async function runWatchTick(
   return pass;
 }
 
+function shouldContinueWatch(stopped: boolean, ticks: number, maxTicks: number): boolean {
+  return !stopped && (maxTicks <= 0 || ticks < maxTicks);
+}
+
 async function runWatchLoop(
   io: CliIo,
   parsed: ParsedInvocation,
@@ -236,7 +240,7 @@ async function runWatchLoop(
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
-    while (!stopped && (maxTicks <= 0 || ticks < maxTicks)) {
+    while (shouldContinueWatch(stopped, ticks, maxTicks)) {
       await wait(intervalMs);
       if (stopped) break;
       await runWatchTick(io, parsed, opts);
