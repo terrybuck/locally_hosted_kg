@@ -56,6 +56,27 @@ describe("audit-log", () => {
     });
   });
 
+  it("treats a cf-ray alone as tunnel traffic, reads the first header value, and survives a missing socket", () => {
+    const req = { headers: { "cf-ray": ["ray-1", "ray-2"], "user-agent": "  " } } as unknown as http.IncomingMessage;
+    const meta = extractAuditRequestMeta(req);
+    expect(meta).toEqual({ via_tunnel: true, client_ip: "unknown", cf_ray: "ray-1" });
+    expect(Object.keys(meta)).toEqual(["via_tunnel", "client_ip", "cf_ray"]);
+  });
+
+  it("omits tool call fields that are missing and previews only cypher_read queries", () => {
+    expect(Object.keys(extractMcpSummary({ method: "tools/call" }))).toEqual(["mcp_method"]);
+    expect(extractMcpSummary({ method: "tools/call", params: { name: "cypher_read" } })).toEqual({
+      mcp_method: "tools/call",
+      mcp_tool: "cypher_read",
+    });
+    expect(
+      extractMcpSummary({ method: "tools/call", params: { name: "brief", arguments: { query: "secret" } } }),
+    ).toEqual({ mcp_method: "tools/call", mcp_tool: "brief" });
+    expect(extractMcpSummary({ method: "tools/list", params: { name: "brief" } })).toEqual({
+      mcp_method: "tools/list",
+    });
+  });
+
   it("extracts MCP method, tool, actor, and cypher_read preview", () => {
     expect(extractMcpSummary(null)).toEqual({});
     expect(extractMcpSummary({ jsonrpc: "2.0", method: "tools/list" })).toEqual({
@@ -92,6 +113,17 @@ describe("audit-log", () => {
     res.write(Buffer.from("world"));
     res.end(new Uint8Array([33]));
     expect(getBytes()).toBe(12);
+  });
+
+  it("counts encoded strings by their decoded size and ignores empty or unknown chunks", () => {
+    const res = { write: () => true, end: () => res } as unknown as http.ServerResponse;
+    const getBytes = trackResponseBytes(res);
+    res.write("6869", "hex");
+    res.write("\u00e9");
+    res.write(null);
+    res.write(42 as unknown as string);
+    res.end();
+    expect(getBytes()).toBe(4);
   });
 
   it("writes JSONL audit events to disk and invokes onEvent", async () => {

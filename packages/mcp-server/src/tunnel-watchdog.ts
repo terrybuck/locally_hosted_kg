@@ -1,4 +1,4 @@
-import type { HttpAuditEvent } from "./audit-log.js";
+import { omitUndefined, type HttpAuditEvent } from "./audit-log.js";
 
 const DEFAULT_TYPESAFE_API_URL = "https://api.typesafe.ai/v1/systemone";
 const DEFAULT_JEV_MODEL = "jev-latest";
@@ -135,17 +135,20 @@ function parsePositiveNumber(raw: string | undefined, fallback: number, min: num
   return parsed;
 }
 
+function trimmed(raw: string | undefined): string | undefined {
+  return raw?.trim() || undefined;
+}
+
 export function resolveWatchdogConfig(env: NodeJS.ProcessEnv): WatchdogConfig | undefined {
   if (env.KG_WATCHDOG_ENABLED === "false") return undefined;
-  const apiKey = env.TYPESAFE_API_KEY?.trim();
+  const apiKey = trimmed(env.TYPESAFE_API_KEY);
   if (!apiKey) return undefined;
-  const webhook = env.DISCORD_WEBHOOK_URL?.trim() || undefined;
 
-  return {
+  return omitUndefined<WatchdogConfig>({
     typesafeApiKey: apiKey,
-    typesafeApiUrl: env.TYPESAFE_API_URL?.trim() || DEFAULT_TYPESAFE_API_URL,
-    jevModel: env.JEV_MODEL?.trim() || DEFAULT_JEV_MODEL,
-    ...(webhook ? { discordWebhookUrl: webhook } : {}),
+    typesafeApiUrl: trimmed(env.TYPESAFE_API_URL) ?? DEFAULT_TYPESAFE_API_URL,
+    jevModel: trimmed(env.JEV_MODEL) ?? DEFAULT_JEV_MODEL,
+    discordWebhookUrl: trimmed(env.DISCORD_WEBHOOK_URL),
     intervalMs: parsePositiveNumber(env.KG_WATCHDOG_INTERVAL_MS, DEFAULT_INTERVAL_MS, MIN_INTERVAL_MS),
     noulThreshold: parsePositiveNumber(env.KG_WATCHDOG_NOUL_THRESHOLD, DEFAULT_NOUL_THRESHOLD, 0),
     scoreThreshold: parsePositiveNumber(env.KG_WATCHDOG_SCORE_THRESHOLD, DEFAULT_SCORE_THRESHOLD, 0),
@@ -157,7 +160,7 @@ export function resolveWatchdogConfig(env: NodeJS.ProcessEnv): WatchdogConfig | 
       DEFAULT_LARGE_RESPONSE_BYTES,
       1024,
     ),
-  };
+  });
 }
 
 export function isLoopbackIp(ip: string): boolean {
@@ -169,11 +172,20 @@ function incrementCount(map: Record<string, number>, key: string | undefined): v
   map[key] = (map[key] ?? 0) + 1;
 }
 
+function isBulkGraphPath(pathname: string): boolean {
+  return pathname.endsWith("/backup") || pathname.endsWith("/restore");
+}
+
 function isNotableEvent(event: HttpAuditEvent, largeResponseBytes: number): boolean {
   if (event.status >= 400 || event.auth === "unauthorized") return true;
   if (event.res_bytes >= largeResponseBytes) return true;
-  if (event.pathname.endsWith("/backup") || event.pathname.endsWith("/restore")) return true;
-  return event.mcp_tool === "cypher_read";
+  return isBulkGraphPath(event.pathname) || event.mcp_tool === "cypher_read";
+}
+
+function countRejection(summary: WindowSummary, ev: HttpAuditEvent): void {
+  if (ev.auth === "unauthorized" || ev.status === 401) summary.unauthorized_count += 1;
+  if (ev.status === 404) summary.not_found_count += 1;
+  if (ev.status === 413) summary.payload_too_large_count += 1;
 }
 
 function recordEventIntoSummary(
@@ -184,9 +196,7 @@ function recordEventIntoSummary(
   if (ev.via_tunnel) summary.tunnel_requests += 1;
   summary.total_req_bytes += ev.req_bytes;
   summary.total_res_bytes += ev.res_bytes;
-  if (ev.auth === "unauthorized" || ev.status === 401) summary.unauthorized_count += 1;
-  if (ev.status === 404) summary.not_found_count += 1;
-  if (ev.status === 413) summary.payload_too_large_count += 1;
+  countRejection(summary, ev);
 
   incrementCount(summary.by_status, String(ev.status));
   incrementCount(summary.by_pathname, ev.pathname);

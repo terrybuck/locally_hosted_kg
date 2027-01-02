@@ -51,6 +51,11 @@ export function sanitizeField(value: string | undefined, maxLen: number): string
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}...` : cleaned;
 }
 
+/** Drops undefined fields so they stay absent from the audit record. */
+export function omitUndefined<T extends object>(fields: T): T {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as T;
+}
+
 export interface AuditRequestMeta {
   via_tunnel: boolean;
   client_ip: string;
@@ -65,13 +70,13 @@ export function extractAuditRequestMeta(req: http.IncomingMessage): AuditRequest
   const cfCountry = sanitizeField(firstHeader(req.headers["cf-ipcountry"]), 16);
   const userAgent = sanitizeField(firstHeader(req.headers["user-agent"]), 160);
   const remoteIp = sanitizeField(req.socket?.remoteAddress, 64) ?? "unknown";
-  return {
+  return omitUndefined<AuditRequestMeta>({
     via_tunnel: Boolean(cfIp || cfRay),
     client_ip: cfIp ?? remoteIp,
-    ...(cfCountry ? { cf_country: cfCountry } : {}),
-    ...(cfRay ? { cf_ray: cfRay } : {}),
-    ...(userAgent ? { user_agent: userAgent } : {}),
-  };
+    cf_country: cfCountry,
+    cf_ray: cfRay,
+    user_agent: userAgent,
+  });
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -87,33 +92,28 @@ function readStringField(obj: Record<string, unknown> | undefined, key: string):
   return typeof val === "string" ? val : undefined;
 }
 
+function extractToolCall(params: Record<string, unknown> | undefined): McpRequestSummary {
+  const args = asRecord(params?.arguments);
+  const tool = sanitizeField(readStringField(params, "name"), 64);
+  const query = tool === "cypher_read" ? readStringField(args, "query") : undefined;
+  return {
+    mcp_tool: tool,
+    mcp_actor: sanitizeField(readStringField(args, "actor"), 80),
+    mcp_query_preview: sanitizeField(query, 200),
+  };
+}
+
 export function extractMcpSummary(body: unknown): McpRequestSummary {
   const root = asRecord(body);
   const method = sanitizeField(readStringField(root, "method"), 64);
   if (!method) return {};
-  const summary: McpRequestSummary = { mcp_method: method };
-  if (method !== "tools/call") return summary;
-
-  const params = asRecord(root?.params);
-  const tool = sanitizeField(readStringField(params, "name"), 64);
-  if (tool) summary.mcp_tool = tool;
-
-  const args = asRecord(params?.arguments);
-  const actor = sanitizeField(readStringField(args, "actor"), 80);
-  if (actor) summary.mcp_actor = actor;
-
-  if (tool === "cypher_read") {
-    const queryPreview = sanitizeField(readStringField(args, "query"), 200);
-    if (queryPreview) summary.mcp_query_preview = queryPreview;
-  }
-  return summary;
+  if (method !== "tools/call") return { mcp_method: method };
+  return omitUndefined({ mcp_method: method, ...extractToolCall(asRecord(root?.params)) });
 }
 
 function chunkByteLength(chunk: unknown, encoding?: BufferEncoding): number {
-  if (chunk === null || chunk === undefined) return 0;
-  if (Buffer.isBuffer(chunk)) return chunk.length;
   if (chunk instanceof Uint8Array) return chunk.byteLength;
-  if (typeof chunk === "string") return Buffer.byteLength(chunk, encoding ?? "utf8");
+  if (typeof chunk === "string") return Buffer.byteLength(chunk, encoding);
   return 0;
 }
 
