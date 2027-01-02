@@ -105,6 +105,74 @@ describe("tunnel-watchdog", () => {
     );
   });
 
+  it("falls back to defaults for blank or invalid settings and omits a blank webhook", () => {
+    const defaults = resolveWatchdogConfig({ TYPESAFE_API_KEY: " k " });
+    expect(defaults).toEqual({
+      typesafeApiKey: "k",
+      typesafeApiUrl: "https://api.typesafe.ai/v1/systemone",
+      jevModel: "jev-latest",
+      intervalMs: 60_000,
+      noulThreshold: 0.65,
+      scoreThreshold: 1.5,
+      tunnelOnly: true,
+      maxEventsPerWindow: 200,
+      unauthBurstThreshold: 5,
+      largeResponseBytes: 2 * 1024 * 1024,
+    });
+    const blank = resolveWatchdogConfig({
+      TYPESAFE_API_KEY: "k",
+      TYPESAFE_API_URL: " ",
+      JEV_MODEL: " ",
+      DISCORD_WEBHOOK_URL: " ",
+      KG_WATCHDOG_INTERVAL_MS: "10",
+    });
+    expect(blank).toEqual(defaults);
+    expect(Object.keys(blank ?? {})).not.toContain("discordWebhookUrl");
+    expect(resolveWatchdogConfig({ TYPESAFE_API_KEY: "  " })).toBeUndefined();
+    expect(
+      resolveWatchdogConfig({ TYPESAFE_API_KEY: "k", TYPESAFE_API_URL: " https://x ", JEV_MODEL: " m " }),
+    ).toMatchObject({ typesafeApiUrl: "https://x", jevModel: "m" });
+  });
+
+  it("keeps exactly the notable events", () => {
+    const notable = [
+      makeEvent({ status: 400 }),
+      makeEvent({ auth: "unauthorized" }),
+      makeEvent({ res_bytes: 1000 }),
+      makeEvent({ pathname: "/graphs/main/backup" }),
+      makeEvent({ pathname: "/graphs/main/restore" }),
+      makeEvent({ mcp_tool: "cypher_read" }),
+    ];
+    const ordinary = [makeEvent({ status: 399 }), makeEvent({ res_bytes: 999 }), makeEvent({ pathname: "/backup/x" })];
+    expect(summarizeTrafficWindow([...ordinary, ...notable], 1000).notable_events).toEqual(notable);
+    expect(summarizeTrafficWindow(ordinary, 1000).notable_events).toEqual(ordinary);
+    const burst = Array.from({ length: 30 }, () => makeEvent({ status: 500 }));
+    expect(summarizeTrafficWindow(burst).notable_events).toHaveLength(25);
+  });
+
+  it("counts each traffic dimension once per event", () => {
+    const summary = summarizeTrafficWindow([
+      makeEvent({ auth: "unauthorized", status: 401 }),
+      makeEvent({ auth: "ok", status: 401, via_tunnel: false }),
+      makeEvent({ auth: "unauthorized", status: 404, cf_country: undefined, mcp_tool: undefined, mcp_actor: undefined }),
+      makeEvent({ status: 413 }),
+    ]);
+    expect(summary).toMatchObject({
+      tunnel_requests: 3,
+      total_req_bytes: 4 * 256,
+      total_res_bytes: 4 * 512,
+      unauthorized_count: 3,
+      not_found_count: 1,
+      payload_too_large_count: 1,
+      by_status: { "401": 2, "404": 1, "413": 1 },
+      by_pathname: { "/mcp": 4 },
+      by_country: { US: 3 },
+      by_ip: { "203.0.113.10": 4 },
+      by_mcp_tool: { brief: 3 },
+      by_mcp_actor: { "agent:antigravity": 3 },
+    });
+  });
+
   it("parses Jev System One assessment and applies flagging thresholds", () => {
     const clean = parseTunnelAssessment({
       answers: {
